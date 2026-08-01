@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0a14" />
+    <meta
+      name="description"
+      content="七海录播台：B 站虚拟主播七海Nana7mi 历史录播回放，支持在线观看与弹幕"
+    />
+    <script>
+      // Apply the persisted theme before first paint to avoid a flash and to
+      // set color-scheme (scrollbars / native form controls) early.
+      (function () {
+        var stored = null;
+        try {
+          stored = localStorage.getItem('nana7mi-theme');
+        } catch (e) {
+          /* ignore */
+        }
+        var theme =
+          stored === 'light' || stored === 'dark'
+            ? stored
+            : window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark';
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <title>七海录播台 · Nana7mi Live Records</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

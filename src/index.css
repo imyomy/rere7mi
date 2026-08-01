@@ -1,0 +1,121 @@
+@stylex;
+
+/* Theme is applied via data-theme on <html> (see index.html inline script and
+   App.tsx). color-scheme drives native scrollbars/date pickers; light-dark()
+   keeps the body behind the fixed GlobalBackground consistent with the theme. */
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  color: light-dark(#221f33, #f4f3fb);
+  background-color: light-dark(#ecebf1, #0b0a14);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* iOS 26 Safari: allow position:fixed backdrops to cover the visual viewport */
+  position: relative;
+}
+
+#root {
+  isolation: isolate; /* base-ui portal popups render above app content */
+}
+
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---- Plyr skin: dark + frosted, tinted by --plyr-color-main ---- */
+.plyr {
+  --plyr-color-main: #ff6fa5;
+  --plyr-video-control-color: rgba(244, 243, 251, 0.92);
+  --plyr-video-control-color-hover: #ffffff;
+  --plyr-video-control-background-hover: rgba(255, 255, 255, 0.14);
+  --plyr-control-spacing: 10px;
+  --plyr-menu-background: rgba(20, 18, 31, 0.92);
+  --plyr-menu-color: #f4f3fb;
+  --plyr-menu-back-border-color: rgba(255, 255, 255, 0.14);
+  --plyr-menu-border-color: rgba(255, 255, 255, 0.14);
+  --plyr-tooltip-background: rgba(20, 18, 31, 0.95);
+  --plyr-tooltip-color: #f4f3fb;
+  --plyr-tooltip-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --plyr-range-track-height: 4px;
+  --plyr-range-thumb-height: 13px;
+  --plyr-font-size-small: 12px;
+  --plyr-font-size-base: 13px;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #000;
+}
+
+.plyr:fullscreen,
+.plyr:-webkit-full-screen {
+  height: 100%;
+}
+
+.plyr__video-wrapper {
+  background: #000;
+}
+
+.plyr__video-wrapper,
+.plyr__video-wrapper video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.plyr__control:focus-visible {
+  outline: 2px solid rgba(255, 111, 165, 0.85);
+  outline-offset: 2px;
+}
+
+.plyr--video .plyr__controls {
+  background: rgba(8, 6, 18, 0.82);
+  backdrop-filter: blur(8px);
+  /* plyr defaults to a 20-35px top fade padding; keep the bar hugging the
+     actual control row instead of adding dead space above the buttons. */
+  padding: 5px 10px;
+}
+
+/* Danmaku stage overlays the video but never blocks the native controls. */
+.danmaku-layer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

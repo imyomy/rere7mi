@@ -1,0 +1,105 @@
+# AGENTS.md
+
+## 项目概览
+
+七海录播台（nana7mi.live 录播回放站）：在线浏览/播放 B 站虚拟主播「七海Nana7mi」的历史录播（FLV）与弹幕。数据来自公开接口，前端为 React SPA，部署在 Cloudflare Pages。
+
+## 技术栈
+
+| 领域 | 选型 | 版本（2026-08） |
+| --- | --- | --- |
+| 包管理 | pnpm | 11.x（`packageManager` 已锁定） |
+| 框架 | React + Vite + TypeScript | React 19.2 / Vite 7 / TS ~5.9（勿升 Vite 8 / TS 7，未验证） |
+| 样式 | StyleX | `@stylexjs/stylex` + `@stylexjs/unplugin`，`useCSSLayers: true` |
+| 组件库 | base-ui | `@base-ui/react`（注意：旧名 `@base-ui-components/react` 已废弃，一律用新名） |
+| 状态管理 | zustand | v5 |
+| 播放器 | plyr（UI）+ mpegts.js（FLV→MSE） | plyr 3.8 / mpegts.js 1.8 |
+| 弹幕 | danmaku（weizhenye/Danmaku，canvas 引擎） | 2.0.9 |
+| 部署 | Cloudflare Pages（静态 + Pages Functions） | wrangler 4 |
+
+参考文档：
+- StyleX：<https://github.com/facebook/stylex/raw/refs/heads/main/packages/docs/static/llm/stylex-installation.md>、`.../stylex-authoring.md`
+- base-ui：<https://base-ui.com/llms.txt>
+- Cloudflare Pages：<https://developers.cloudflare.com/pages/llms.txt>
+
+## 常用命令
+
+```bash
+pnpm install                 # 安装（仓库已固化 pnpm 11 策略，直接可用）
+pnpm dev                     # 本地开发，/api/manifest 由 Vite 代理
+pnpm build                   # 类型检查（app/node/functions 三个 tsconfig）+ vite build
+pnpm pages:dev               # wrangler 本地模拟 Cloudflare Pages（含 Functions，可验证代理）
+pnpm pages:deploy            # 构建并部署
+```
+
+本地无头验证（本机已装 Playwright Chromium）：
+
+```bash
+~/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome --headless=new \
+  --remote-debugging-port=9222 --user-data-dir=/tmp/cdp-profile \
+  --no-first-run --no-sandbox about:blank
+```
+
+再用 node（≥22，自带 WebSocket）写 CDP 脚本抓 `Runtime.exceptionThrown` / console 并执行交互断言。要点：每个场景用**独立 profile 与独立 tab**（about:blank 的 localStorage 与站点不同源，要先导航到站点再 `setItem` 后 reload）；长跑的 Vite dev server 会因增量 HMR 残留旧模块（旧行号/旧行为，甚至「Invalid empty selector」），遇到诡异问题先起新端口干净实例排除陈旧状态。
+
+## 包管理与 pnpm 11 约定
+
+- 所有策略固化在 `pnpm-workspace.yaml`：`blockExoticSubdeps: false`、`allowBuilds`（esbuild/workerd/core-js）、`minimumReleaseAge: 0`。
+- `mpegts.js` 的运行时依赖 `webworkify-webpack` 是 git 依赖，必须用 `overrides` 固定到精确 commit（供应链安全），不要升级/移除该 override。
+- 新增依赖用 `pnpm add`；禁止引入新的重型依赖或样式方案（Tailwind/CSS Modules 等）替代现有栈。
+
+## StyleX 规范
+
+- 所有样式写在 `stylex.create()` 中，通过 `{...stylex.props(styles.x)}` 应用；动态/条件样式用 JS 表达式合并。
+- `defineVars`（主题 token）与 `defineConsts`（media query 等）必须放在独立的 `.stylex.ts` 文件，且**一个文件只能有这一个导出**（如 `src/styles/tokens/*.stylex.ts`）。
+- 用长手属性（`paddingTop` 而非 `padding: 12 16`）、单值简写；动画用 `stylex.keyframes()` 并引用其对象（不要用裸字符串动画名）。
+- 入口 `src/index.css` 含 `@stylex;` 指令；`useCSSLayers: true` 开启，全局非 Stylex CSS 不要与 Stylex 属性冲突（未分层规则优先级更高）。
+- 与只接受 `className` 的库（base-ui、plyr 容器等）配合时，用 `stylex.props(styles.x).className` 取出类名字符串。
+- **dev 模式 `stylex.props().className` 是带空格的调试类名**（如 `light__lightTheme x1abc x2def`）；直接 `classList.toggle(className)` 会抛 `InvalidCharacterError` 导致整棵树白屏，必须按空格拆分后逐个 toggle。
+- 主题类（`createTheme` 产物）挂在 `<html>`（`documentElement`）上而不是应用根 div：base-ui portal 弹层渲染到 body，只有挂在 html 上才能继承主题变量。
+- 内联 `style={(state) => ...}` 回调里可直接引用 `colors.x` token（编译产物为 `var(--hash)` 字符串），配合 base-ui 状态样式；按属性态（如 `data-highlighted`）则用 `'[data-...]'` 嵌套选择器，StyleX 支持。
+- 深色主题的阴影用浅色光晕（如 `rgba(255, 255, 255, 0.1)`）：黑色 `box-shadow` 叠在近黑背景上不可见。主题相关的完整属性值（如 `inputShadow`）放 token，不要散落在组件里。
+- **禁止对大量元素使用 `backdrop-filter`**（如列表卡片）：会触发 Chrome 渲染跳动/元素消失。frosted glass 只保留在头部、筛选栏、信息面板、弹层等少量大面；背景色放在固定定位层（`GlobalBackground`），**禁止 `background-attachment: fixed`**。
+
+## base-ui 使用约定
+
+- 按子路径导入：`import { Select } from '@base-ui/react/select'`、`Switch`、`Tooltip` 同理。
+- 组件无样式，状态相关样式（选中/高亮/开关）用 `style={(state) => ...}` 函数或取出 class 名 + 数据属性处理；弹层（Popup/Positioner）注意 `sideOffset` 与 zIndex。
+- 项目里现有封装：`src/components/ui/SelectField.tsx`（通用下拉）、`DanmakuSwitch.tsx`（弹幕开关）、`GlassButton.tsx`（玻璃按钮）。
+
+## 状态与 URL 同步（易踩坑）
+
+- 全局状态在 `src/store/appStore.ts`（manifest、filters、showDanmaku、theme、danmakuScale）；派生数据用 hook（`useSortedRecords`）计算。
+- `setFilters` 必须做相等判断（相同值返回原 state），否则 URL↔store 双向同步会死循环。
+- `src/hooks/useUrlState.ts` 基于 `useSyncExternalStore` 提供响应式 query 读写：`getSnapshot` **必须返回稳定引用**（URL 未变时复用同一 `URLSearchParams` 对象），否则触发 React #185 无限渲染。
+- **store→URL 回写必须读实时 store**：`useFilterUrlSync` 的 store→URL effect 用 `useAppStore.getState().filters`，不要用渲染闭包里的 `filters`。子组件 effect（如 HomePage 页码钳制 `setFilters({page: totalPages})`）会在同一次 commit 里先改掉 store，父组件 effect 拿旧闭包把旧值（如越界 `page=999`）写回 URL，与 URL→store 互相触发死循环（React #185 / Maximum update depth exceeded）。带越界 `page` 的 URL（如 `?page=999`）即可复现，改动后需回归校验。
+- 路由完全走 URL query：`?record=<encodeURIComponent(relative_path)>` 深链播放页；筛选参数 `search/startDate/endDate/sortBy/sortOrder/page`，写回 URL 时保留未知参数（如 `record`）。
+
+## 接口与数据约定
+
+- manifest 必须经同域 `/api/manifest` 获取（开发走 Vite 代理，生产走 `functions/api/manifest.ts`）：上游 `storage.nana7mi.live` **没有 CORS 头**，浏览器跨域直读会被拦截。
+- 视频/弹幕 URL 编码：按路径段逐段 `encodeURIComponent`，`/` 保留（见 `src/api/client.ts` 的 `encodePath`）。
+- CDN 容错顺序固定为 `cdn → cdn3 → cdn2`（当前仅 cdn3 可用），播放 20s 未起播或 mpegts 报错即切换（`src/components/player/VideoPlayer.tsx`）。
+- 弹幕 XML（BililiveRecorder 格式）解析在 `src/utils/danmaku.ts`：`<d>` 自带视频相对时间；SC/礼物/上船只有 epoch 时间戳，用 `<BililiveRecorderRecordInfo start_time>` 换算。
+- 清单过滤：剔除 `.deleted/` 目录与非 `.flv` 文件；日期 `00000000` 显示"未知日期"，日期筛选时排除。
+- 读 localStorage 数值时先判 `raw === null` 再 `Number()`：`Number(null) === 0`（不是 NaN），不判会拿 0 当合法值，默认值被钳到最小档（弹幕字号首访变成 70% 的教训）。
+- 弹幕偏好持久化：开关 `nana7mi-show-danmaku`、字号 `nana7mi-danmaku-scale`（0.7–1.5 倍，调节按钮位于播放器控件栏，改动时按比例重写弹幕 `font` 并重建实例）。主题持久化：`nana7mi-theme`（浅色值在 `src/styles/themes/light.stylex.ts`，主题类挂在 `<html>` 上，见 `App.tsx`）。
+
+## 播放器约定
+
+- plyr / mpegts.js / danmaku 三个库**必须懒加载**（`import()` 仅在进入播放页时执行），保持列表页首包小。
+- 自定义控件进 plyr 控制栏：`new Plyr()` 后 `container.querySelector('.plyr__controls')` 内 append 一个 `.plyr__controls__item` 容器，再用 `createPortal` 渲染 React 内容（见 `DanmakuSizeControl`）；会随控制栏自动显隐与全屏。不要用 controls 数组重写整套控件 HTML。
+- 弹幕层：在 plyr 初始化后把 `.danmaku-layer`（`pointer-events: none`）注入 plyr 容器内，全屏时才能跟随；开关只调 `show()/hide()` 不重建实例，调整字号时重建（从当前播放时间继续）。
+- 弹幕字号缩放：danmaku 引擎用 `style.font` 度量文本，按比例重写每条弹幕 `font` 的 px 值即可缩放（见 `scaleDanmakuComments`）；字号控件做成「单个按钮 + 弹层面板」，不要把 −/值/+ 直接摊在控制栏上。
+- plyr `destroy()` 会摘除 video 元素，卸载前需把 video 放回 React 树（现有实现已处理，改动时勿破坏）。
+
+## Cloudflare Pages 约定
+
+- 静态产物 `dist/` + `functions/` 目录；`wrangler.toml` 已配置 `pages_build_output_dir`。
+- SPA 回退：CF Pages 对无顶层 `404.html` 的项目默认启用（任意路径返回 index.html），**不需要 `_redirects`**（写了反而在 wrangler dev 报循环警告）。
+- manifest 代理函数边缘缓存 5 分钟（`Cache-Control: s-maxage=300`），响应带 `Access-Control-Allow-Origin: *`。
+
+## 代码风格
+
+- 代码注释用英文；UI 文案用简体中文；命名清晰、避免过度抽象。
+- 保持类型严格（`tsc` 严格模式），新增功能需同步更新 `README.md`/`AGENTS.md` 相关章节。

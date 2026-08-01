@@ -1,0 +1,12 @@
+packages:
+  - .
+overrides:
+  # Pin mpegts.js's git dependency to an exact commit (supply-chain hygiene).
+  webworkify-webpack: github:xqq/webworkify-webpack#24d1e719b4a6cac37a518b2bb10fe124527ef4ef
+blockExoticSubdeps: false
+allowBuilds:
+  core-js: true
+  esbuild: true
+  workerd: true
+# Fresh project pins today's latest releases; disable the release-age gate.
+minimumReleaseAge: 0

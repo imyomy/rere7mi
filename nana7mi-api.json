@@ -1,0 +1,234 @@
+{
+  "project": "nana7mi.live",
+  "name": "七海录播台 (Nana7mi Live Records)",
+  "description": "Bilibili 虚拟主播「七海Nana7mi」录播回放站，Vue 3 SPA + FLV 播放器 + Bilibili 格式弹幕。全部接口为公开 GET，无需鉴权。",
+  "tested_at": "2026-08-01T05:47:00+08:00",
+  "technology": {
+    "frontend": "Vue 3 SPA (vite build)",
+    "player": "flv.js / mpegts (MSE, FLV only)",
+    "danmaku_format": "mikufans 录播姬 (BililiveRecorder) XML, 兼容 Bilibili 弹幕 XML"
+  },
+  "domains": [
+    {
+      "host": "nana7mi.live",
+      "role": "主站 SPA 静态托管 (index.html, /assets/*)",
+      "infra": "Cloudflare",
+      "status": "ok"
+    },
+    {
+      "host": "storage.nana7mi.live",
+      "role": "录播清单 manifest JSON",
+      "infra": "Cloudflare",
+      "status": "ok"
+    },
+    {
+      "host": "cdn.nana7mi.live",
+      "role": "视频/弹幕 CDN (前端优先级 1)",
+      "infra": "Azure Front Door (azureedge.net)",
+      "status": "broken",
+      "note": "文件 404；HTTPS 证书仅覆盖 *.azureedge.net，与域名不匹配"
+    },
+    {
+      "host": "cdn3.nana7mi.live",
+      "role": "视频/弹幕 CDN (前端优先级 2)",
+      "infra": "Cloudflare",
+      "status": "ok",
+      "note": "实际唯一可用 CDN；支持 Range、CORS *"
+    },
+    {
+      "host": "cdn2.nana7mi.live",
+      "role": "视频/弹幕 CDN (前端优先级 3)",
+      "infra": "unknown",
+      "status": "broken",
+      "note": "TLS handshake 返回 internal error"
+    }
+  ],
+  "cdn_fallback_order": [
+    "https://cdn.nana7mi.live",
+    "https://cdn3.nana7mi.live",
+    "https://cdn2.nana7mi.live"
+  ],
+  "endpoints": [
+    {
+      "name": "获取录播清单",
+      "id": "manifest",
+      "method": "GET",
+      "url": "https://storage.nana7mi.live/manifest",
+      "params": [],
+      "headers": {},
+      "response": {
+        "content_type": "application/json",
+        "accept_ranges": true,
+        "schema": {
+          "generated_at": "string (ISO 8601, 清单生成时间)",
+          "total_files": "number (文件总数)",
+          "files": [
+            {
+              "relative_path": "string (相对路径，含文件夹与 .flv 后缀)",
+              "filename": "string (文件名含 .flv)",
+              "date": "string (YYYYMMDD，个别历史文件为 00000000)",
+              "time": "string (HHMMSS，开播时间)",
+              "title": "string (直播标题)",
+              "file_size": "number (字节)"
+            }
+          ]
+        },
+        "example": {
+          "generated_at": "2026-08-01T05:40:13.570096",
+          "total_files": 8006,
+          "files": [
+            {
+              "relative_path": "20240119_七海Nana7mi_看看/20240119_七海Nana7mi_看看_195638.flv",
+              "filename": "20240119_七海Nana7mi_看看_195638.flv",
+              "date": "20240119",
+              "time": "195638",
+              "title": "看看",
+              "file_size": 743342594
+            }
+          ]
+        }
+      },
+      "status": "ok",
+      "note": "实测 total_files=8006，约 21.35 TB，1401 个直播日；含少量 .deleted/、_partial.mp4 遗留项"
+    },
+    {
+      "name": "拉流播放视频 (FLV)",
+      "id": "video",
+      "method": "GET",
+      "url": "https://cdn{1,2,3}.nana7mi.live/{urlencoded_relative_path}",
+      "params": [
+        {
+          "name": "path",
+          "in": "url",
+          "type": "string",
+          "required": true,
+          "description": "manifest.files[].relative_path，按路径段逐段 encodeURIComponent（保留 / 分隔）"
+        }
+      ],
+      "headers": {
+        "Range": "bytes=0-1023 (可选，支持断点/流式加载)"
+      },
+      "response": {
+        "content_type": "video/x-flv",
+        "range": "206 Partial Content",
+        "cors": "Access-Control-Allow-Origin: *"
+      },
+      "status": "cdn3 ok; cdn 404; cdn2 broken",
+      "example": "https://cdn3.nana7mi.live/20231118_%E4%B8%83%E6%B5%B7Nana7mi_%E7%8E%A9%E5%95%A5/20231118_%E4%B8%83%E6%B5%B7Nana7mi_%E7%8E%A9%E5%95%A5_024352.flv"
+    },
+    {
+      "name": "获取弹幕 (Bilibili XML)",
+      "id": "danmaku",
+      "method": "GET",
+      "url": "https://cdn{1,2,3}.nana7mi.live/{urlencoded_relative_path_without_ext}.xml",
+      "params": [
+        {
+          "name": "path",
+          "in": "url",
+          "type": "string",
+          "required": true,
+          "description": "relative_path 去掉 .flv 扩展名后，按路径段逐段 encodeURIComponent，末尾接 .xml"
+        }
+      ],
+      "headers": {},
+      "response": {
+        "content_type": "text/xml",
+        "root": "i",
+        "elements": {
+          "chatserver": "chat.bilibili.com",
+          "chatid": "0",
+          "mission": "0",
+          "maxlimit": "1000",
+          "state": "0",
+          "real_name": "0",
+          "source": "0",
+          "BililiveRecorder": "version 属性",
+          "BililiveRecorderRecordInfo": "roomid(21452505), shortid, name, title, areanameparent, areanamechild, start_time",
+          "d": "弹幕；属性 p(标准B站参数), user, raw(原始JSON)",
+          "sc": "SuperChat；属性 user, uid, time, price, ts",
+          "gift": "礼物；属性 user, uid, giftname, giftcount, ts",
+          "guard": "舰长/上船；属性 user, uid, level, count, ts"
+        }
+      },
+      "status": "cdn3 ok",
+      "note": "d 的 p 属性为逗号分隔：出现时间(秒),模式(1滚动/4底部/5顶部),字号,颜色(十进制RGB),发送时间戳(ms),弹幕池,用户ID哈希,弹幕ID；部分场次无弹幕条目",
+      "example": "https://cdn3.nana7mi.live/20231118_%E4%B8%83%E6%B5%B7Nana7mi_%E7%8E%A9%E5%95%A5/20231118_%E4%B8%83%E6%B5%B7Nana7mi_%E7%8E%A9%E5%95%A5_024352.xml"
+    },
+    {
+      "name": "静态资源",
+      "id": "static",
+      "method": "GET",
+      "url": "https://nana7mi.live/",
+      "params": [],
+      "headers": {},
+      "response": {
+        "content_type": "text/html",
+        "note": "返回 index.html，引用 /assets/index-<hash>.js 与 .css；任意路径均回退到 index.html (SPA)"
+      },
+      "status": "ok"
+    }
+  ],
+  "url_query_params": [
+    {
+      "name": "search",
+      "type": "string",
+      "default": "",
+      "description": "按标题/文件名模糊搜索（不区分大小写，前端本地过滤）"
+    },
+    {
+      "name": "startDate",
+      "type": "string",
+      "format": "YYYY-MM-DD",
+      "default": "",
+      "description": "日期范围起始，前端去掉 '-' 后与 date 比较"
+    },
+    {
+      "name": "endDate",
+      "type": "string",
+      "format": "YYYY-MM-DD",
+      "default": "",
+      "description": "日期范围结束"
+    },
+    {
+      "name": "sortBy",
+      "type": "string",
+      "enum": ["date", "title", "size"],
+      "default": "date",
+      "description": "排序字段"
+    },
+    {
+      "name": "sortOrder",
+      "type": "string",
+      "enum": ["desc", "asc"],
+      "default": "desc",
+      "description": "排序方向"
+    },
+    {
+      "name": "page",
+      "type": "number",
+      "default": 1,
+      "description": "分页页码，每页 50 条"
+    },
+    {
+      "name": "record",
+      "type": "string",
+      "description": "URL 编码的 relative_path，深链接到指定录播播放页"
+    }
+  ],
+  "local_storage_keys": [
+    {
+      "key": "nana7mi-show-danmaku",
+      "values": ["true", "false"],
+      "default": "true",
+      "description": "弹幕显示开关"
+    }
+  ],
+  "notes": [
+    "所有接口为公开 GET，无鉴权、无签名、无 cookie",
+    "视频/弹幕路径含中文，必须按路径段逐段 URL 编码，/ 保留为路径分隔符",
+    "cdn.nana7mi.live 与 cdn2.nana7mi.live 已失效，实际靠前端容错落到 cdn3",
+    "FLV 播放依赖 MSE（flv.js/mpegts.js），不支持 MSE 的浏览器无法播放",
+    "清单中 date 字段个别为 00000000（历史录制无日期）",
+    "弹幕 XML 为 mikufans 录播姬格式，兼容 Bilibili 主站弹幕 XML，前端以 bilibilixml 解析"
+  ]
+}
