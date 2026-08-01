@@ -242,7 +242,7 @@ export function ClockIcon(props: IconProps) {
   );
 }
 
-/** Cloud with up/down arrows — cross-device data sync (BYO endpoint). */
+/** Cloud with up/down arrows — cross-device data sync (BYO credentials). */
 export function SyncIcon(props: IconProps) {
   return (
     <Icon {...props}>

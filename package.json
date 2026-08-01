@@ -1,5 +1,5 @@
 {
-  "name": "nana7mi-records",
+  "name": "rere7mi",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p functions/tsconfig.json && tsc --noEmit -p sync-worker/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p functions/tsconfig.json",
     "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
     "pages:dev": "wrangler pages dev dist",

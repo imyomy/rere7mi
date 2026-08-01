@@ -10,10 +10,14 @@ import { typography } from '../styles/tokens/typography.stylex';
 import {
   formatSyncCode,
   generateSyncCode,
+  hasSyncCredentials,
   isValidSyncCode,
+  readSyncCode,
+  readSyncCredentials,
   SYNC_INTERVAL_OPTIONS,
-  writeSyncEndpoint,
+  writeSyncCredentials,
   writeSyncIntervalSeconds,
+  type SyncCredentials,
 } from '../utils/sync';
 import { GlassButton } from './ui/GlassButton';
 import { SelectField } from './ui/SelectField';
@@ -175,6 +179,18 @@ const styles = stylex.create({
   statusError: {
     color: colors.danger,
   },
+  hint: {
+    fontSize: 12,
+    color: colors.textMuted,
+    lineHeight: 1.6,
+    margin: 0,
+  },
+  warning: {
+    fontSize: 12,
+    color: colors.danger,
+    lineHeight: 1.6,
+    margin: 0,
+  },
 });
 
 function formatSyncTime(ts: number): string {
@@ -197,22 +213,31 @@ const INTERVAL_LABELS: Record<number, string> = {
 export function SyncSettingsDialog({ open, onOpenChange }: SyncSettingsDialogProps) {
   const syncCode = useAppStore((state) => state.syncCode);
   const syncStatus = useAppStore((state) => state.syncStatus);
-  const syncEndpoint = useAppStore((state) => state.syncEndpoint);
   const syncInterval = useAppStore((state) => state.syncInterval);
   const syncLastSyncedAt = useAppStore((state) => state.syncLastSyncedAt);
   const syncError = useAppStore((state) => state.syncError);
 
   const [inputCode, setInputCode] = useState('');
-  const [endpointDraft, setEndpointDraft] = useState(syncEndpoint);
+  const [credentialsDraft, setCredentialsDraft] = useState<SyncCredentials>(() =>
+    readSyncCredentials(),
+  );
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // Keep the endpoint draft in sync when the dialog reopens.
+  // Keep the credentials draft in sync when the dialog reopens.
   useEffect(() => {
-    if (open) setEndpointDraft(syncEndpoint);
-  }, [open, syncEndpoint]);
+    if (open) setCredentialsDraft(readSyncCredentials());
+  }, [open]);
 
-  const normalizedDraft = endpointDraft.trim().replace(/\/+$/, '');
+  const credentialsConfigured = hasSyncCredentials();
+  const canSaveCredentials = Boolean(
+    credentialsDraft.accountId.trim() &&
+      credentialsDraft.namespaceId.trim() &&
+      credentialsDraft.token.trim(),
+  );
+  const setCredentialField = (field: keyof SyncCredentials, value: string) => {
+    setCredentialsDraft((current) => ({ ...current, [field]: value }));
+  };
   const statusIsError = syncStatus === 'error' || syncStatus === 'unavailable';
   const statusText =
     syncStatus === 'syncing'
@@ -223,9 +248,22 @@ export function SyncSettingsDialog({ open, onOpenChange }: SyncSettingsDialogPro
           ? `上次同步 ${formatSyncTime(syncLastSyncedAt)}`
           : '';
 
-  const saveEndpoint = () => {
-    writeSyncEndpoint(endpointDraft);
-    useAppStore.getState().setSyncState({ syncEndpoint: normalizedDraft });
+  const saveCredentials = async () => {
+    writeSyncCredentials({
+      accountId: credentialsDraft.accountId.trim(),
+      namespaceId: credentialsDraft.namespaceId.trim(),
+      token: credentialsDraft.token.trim(),
+    });
+    // Verify immediately when a code is already linked; otherwise the next
+    // link/bind cycle will pick the credentials up.
+    if (readSyncCode() !== '') {
+      setBusy(true);
+      try {
+        await syncNow();
+      } finally {
+        setBusy(false);
+      }
+    }
   };
 
   const onGenerate = async () => {
@@ -292,6 +330,46 @@ export function SyncSettingsDialog({ open, onOpenChange }: SyncSettingsDialogPro
             }))}
           />
 
+          <div {...stylex.props(styles.body)}>
+            <span {...stylex.props(styles.fieldLabel)}>Cloudflare 同步凭证（使用你自己的 KV 资源）</span>
+            <p {...stylex.props(styles.hint)}>
+              在 Cloudflare 创建 KV 命名空间与最小权限 API Token（权限 Workers KV Storage → Edit，资源限定到该命名空间）后填写；数据写入你自己的命名空间，本站不存储凭证。
+            </p>
+            <input
+              value={credentialsDraft.accountId}
+              onChange={(event) => setCredentialField('accountId', event.target.value)}
+              placeholder="Account ID（Cloudflare 首页右下角）"
+              aria-label="Account ID"
+              {...stylex.props(styles.input)}
+            />
+            <input
+              value={credentialsDraft.namespaceId}
+              onChange={(event) => setCredentialField('namespaceId', event.target.value)}
+              placeholder="KV Namespace ID（32 位十六进制）"
+              aria-label="KV Namespace ID"
+              {...stylex.props(styles.input)}
+            />
+            <input
+              type="password"
+              value={credentialsDraft.token}
+              onChange={(event) => setCredentialField('token', event.target.value)}
+              placeholder="API Token"
+              aria-label="API Token"
+              {...stylex.props(styles.input)}
+            />
+            <div {...stylex.props(styles.row, styles.rowEnd)}>
+              <GlassButton
+                onClick={() => void saveCredentials()}
+                disabled={!canSaveCredentials || busy}
+              >
+                保存并同步
+              </GlassButton>
+            </div>
+            <p {...stylex.props(styles.warning)}>
+              API Token 仅保存在本浏览器，并随同步请求经本站转发至 Cloudflare；请勿在他人设备上填写。
+            </p>
+          </div>
+
           {syncCode === '' ? (
             <div {...stylex.props(styles.body)}>
               <GlassButton variant="accent" onClick={() => void onGenerate()} disabled={busy}>
@@ -318,23 +396,6 @@ export function SyncSettingsDialog({ open, onOpenChange }: SyncSettingsDialogPro
                   绑定
                 </GlassButton>
               </div>
-              <div {...stylex.props(styles.divider)} />
-              <span {...stylex.props(styles.fieldLabel)}>同步服务地址（可选）</span>
-              <div {...stylex.props(styles.row)}>
-                <input
-                  value={endpointDraft}
-                  onChange={(event) => setEndpointDraft(event.target.value)}
-                  placeholder="https://…（留空使用本站）"
-                  aria-label="同步服务地址"
-                  {...stylex.props(styles.input)}
-                />
-                <GlassButton
-                  onClick={saveEndpoint}
-                  disabled={normalizedDraft === syncEndpoint}
-                >
-                  保存
-                </GlassButton>
-              </div>
             </div>
           ) : (
             <div {...stylex.props(styles.body)}>
@@ -345,8 +406,10 @@ export function SyncSettingsDialog({ open, onOpenChange }: SyncSettingsDialogPro
                 </GlassButton>
               </div>
               <div {...stylex.props(styles.metaRow)}>
-                <span {...stylex.props(styles.metaLabel)}>同步服务</span>
-                <span {...stylex.props(styles.metaValue)}>{syncEndpoint || '本站'}</span>
+                <span {...stylex.props(styles.metaLabel)}>同步凭证</span>
+                <span {...stylex.props(styles.metaValue)}>
+                  {credentialsConfigured ? '已配置（Cloudflare KV）' : '未配置'}
+                </span>
               </div>
               <div {...stylex.props(styles.row, styles.rowEnd)}>
                 <GlassButton variant="ghost" onClick={unlinkSync}>

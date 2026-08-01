@@ -46,66 +46,54 @@ function stylexDevWarmup(): Plugin {
 
 /**
  * Dev-only in-memory backend for /api/sync so `pnpm dev` can demo cross-tab
- * sync without wrangler. Same URL/shape as functions/api/sync.ts; data
- * resets when the dev server restarts. Two browser tabs share this store.
+ * sync without wrangler. Mirrors the POST protocol of functions/api/sync.ts
+ * (credentials are not validated); data resets when the dev server restarts.
+ * Two browser tabs share this store.
  */
 function syncDevMock(): Plugin {
   return {
     name: 'sync-dev-mock',
     configureServer(server) {
       const store = new Map<string, { payload: unknown; savedAt: number }>();
-      const cors = (res: { setHeader: (k: string, v: string) => void }) => {
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-      };
       const sendJson = (
-        res: Parameters<typeof cors>[0] & { statusCode: number; end: (body?: string) => void },
+        res: { statusCode: number; setHeader: (k: string, v: string) => void; end: (body?: string) => void },
         status: number,
         body: unknown,
       ) => {
-        cors(res);
         res.statusCode = status;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(body));
       };
 
       server.middlewares.use('/api/sync', (req, res) => {
-        const url = new URL(req.url ?? '/', 'http://localhost');
-        if (req.method === 'OPTIONS') {
-          cors(res);
-          res.statusCode = 204;
-          res.end();
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'method not allowed' });
           return;
         }
-        if (req.method === 'GET') {
-          const code = (url.searchParams.get('code') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-          const entry = store.get(code);
-          if (!entry) return sendJson(res, 404, { error: 'not found' });
-          return sendJson(res, 200, entry);
-        }
-        if (req.method === 'PUT') {
-          let body = '';
-          req.on('data', (chunk: Buffer) => {
-            body += chunk.toString();
-          });
-          req.on('end', () => {
-            try {
-              const parsed = JSON.parse(body) as { code?: unknown; payload?: unknown };
-              const code = String(parsed.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-              if (!code || typeof parsed.payload !== 'object' || parsed.payload === null) {
-                return sendJson(res, 400, { error: 'invalid payload' });
-              }
-              const savedAt = Date.now();
-              store.set(code, { payload: parsed.payload, savedAt });
-              return sendJson(res, 200, { savedAt });
-            } catch {
-              return sendJson(res, 400, { error: 'invalid body' });
+        let body = '';
+        req.on('data', (chunk: Buffer) => {
+          body += chunk.toString();
+        });
+        req.on('end', () => {
+          try {
+            const parsed = JSON.parse(body) as { code?: unknown; payload?: unknown };
+            const code = String(parsed.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (!code) return sendJson(res, 400, { error: 'invalid code' });
+            if (parsed.payload === undefined) {
+              const entry = store.get(code);
+              if (!entry) return sendJson(res, 200, { ok: true, data: null });
+              return sendJson(res, 200, { ok: true, data: entry });
             }
-          });
-          return;
-        }
-        sendJson(res, 405, { error: 'method not allowed' });
+            if (typeof parsed.payload !== 'object' || parsed.payload === null) {
+              return sendJson(res, 400, { error: 'invalid payload' });
+            }
+            const savedAt = Date.now();
+            store.set(code, { payload: parsed.payload, savedAt });
+            return sendJson(res, 200, { ok: true, savedAt });
+          } catch {
+            return sendJson(res, 400, { error: 'invalid body' });
+          }
+        });
       });
     },
   };

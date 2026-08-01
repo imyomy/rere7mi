@@ -11,8 +11,8 @@ import {
   mergePayloads,
   normalizeSyncCode,
   pushPayload,
+  hasSyncCredentials,
   readSyncCode,
-  readSyncEndpoint,
   readSyncMeta,
   writeSyncCode,
   writeSyncMeta,
@@ -22,18 +22,25 @@ import {
 
 let busy = false;
 
-function setSyncError(status: number): void {
+const SYNC_ERROR_MESSAGES: Record<number, string> = {
+  400: '同步请求参数有误',
+  401: 'API Token 无效或已过期，请检查后重新填写',
+  403: 'API Token 无权限访问该 KV 命名空间，请检查 Token 权限',
+  404: 'KV 命名空间不存在或无访问权限',
+  429: '触发 Cloudflare 限流，请稍后再试',
+  502: '同步服务暂时不可用，请稍后再试',
+};
+
+function setSyncError(status: number, message?: string | null): void {
   const store = useAppStore.getState();
-  if (status === 501) {
-    store.setSyncState({
-      syncStatus: 'unavailable',
-      syncError: '本站未开通同步服务，可在同步设置中填写自己的同步服务地址',
-    });
-  } else if (status === 0) {
+  if (status === 0) {
     store.setSyncState({ syncStatus: 'error', syncError: '网络错误，同步失败' });
-  } else {
-    store.setSyncState({ syncStatus: 'error', syncError: `同步服务错误（${status}）` });
+    return;
   }
+  store.setSyncState({
+    syncStatus: 'error',
+    syncError: SYNC_ERROR_MESSAGES[status] ?? message ?? `同步服务错误（${status}）`,
+  });
 }
 
 async function pushLocal(
@@ -42,9 +49,9 @@ async function pushLocal(
   keepalive = false,
 ): Promise<boolean> {
   const store = useAppStore.getState();
-  const result = await pushPayload(readSyncCode(), readSyncEndpoint(), payload, { keepalive });
+  const result = await pushPayload(readSyncCode(), payload, { keepalive });
   if (!result.ok) {
-    setSyncError(result.status);
+    setSyncError(result.status, result.message);
     return false;
   }
   const now = Date.now();
@@ -72,15 +79,21 @@ async function syncOnce(flush = false): Promise<void> {
   busy = true;
   const store = useAppStore.getState();
   try {
+    if (!hasSyncCredentials()) {
+      store.setSyncState({
+        syncStatus: 'unavailable',
+        syncError: '尚未配置同步凭证，请在同步设置中填写 Cloudflare 凭证',
+      });
+      return;
+    }
     store.setSyncState({ syncStatus: 'syncing' });
-    const endpoint = readSyncEndpoint();
 
     const detected = detectLocalChanges(readSyncMeta());
     if (detected.changed) writeSyncMeta(detected.meta);
 
-    const result = await fetchRemotePayload(code, endpoint);
+    const result = await fetchRemotePayload(code);
     if (!result.ok) {
-      setSyncError(result.status);
+      setSyncError(result.status, result.message);
       return;
     }
 

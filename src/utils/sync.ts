@@ -17,8 +17,19 @@ import {
 
 export const SYNC_CODE_KEY = 'nana7mi-sync-code';
 export const SYNC_META_KEY = 'nana7mi-sync-meta';
-export const SYNC_ENDPOINT_KEY = 'nana7mi-sync-endpoint';
+export const SYNC_CRED_KEY = 'nana7mi-sync-credentials';
 export const SYNC_INTERVAL_KEY = 'nana7mi-sync-interval';
+
+/**
+ * Cloudflare credentials the user brings so the site can proxy KV reads and
+ * writes on their behalf (BYO credentials). Stored in localStorage only;
+ * the token should be scoped to a single KV namespace.
+ */
+export interface SyncCredentials {
+  accountId: string;
+  namespaceId: string;
+  token: string;
+}
 
 /** Auto-sync cadence presets (seconds), selectable in the sync dialog. */
 export const SYNC_INTERVAL_OPTIONS = [30, 60, 300, 900, 1800, 3600] as const;
@@ -68,7 +79,7 @@ export interface SyncRemoteState {
 
 export type SyncFetchResult =
   | { ok: true; data: SyncRemoteState | null } // null = code never synced
-  | { ok: false; status: number }; // 0 = network error
+  | { ok: false; status: number; message?: string }; // 0 = network error
 
 // No look-alike chars (0/O, 1/I/L) so codes are easy to type across devices.
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -130,12 +141,28 @@ export function writeSyncCode(code: string): void {
   writeStorage(SYNC_CODE_KEY, code);
 }
 
-export function readSyncEndpoint(): string {
-  return (readStorage(SYNC_ENDPOINT_KEY) ?? '').trim();
+export function readSyncCredentials(): SyncCredentials {
+  try {
+    const raw = readStorage(SYNC_CRED_KEY);
+    if (!raw) return { accountId: '', namespaceId: '', token: '' };
+    const parsed = JSON.parse(raw) as Partial<SyncCredentials>;
+    return {
+      accountId: typeof parsed.accountId === 'string' ? parsed.accountId.trim() : '',
+      namespaceId: typeof parsed.namespaceId === 'string' ? parsed.namespaceId.trim() : '',
+      token: typeof parsed.token === 'string' ? parsed.token.trim() : '',
+    };
+  } catch {
+    return { accountId: '', namespaceId: '', token: '' };
+  }
 }
 
-export function writeSyncEndpoint(endpoint: string): void {
-  writeStorage(SYNC_ENDPOINT_KEY, endpoint.trim().replace(/\/+$/, ''));
+export function writeSyncCredentials(credentials: SyncCredentials): void {
+  writeStorage(SYNC_CRED_KEY, JSON.stringify(credentials));
+}
+
+export function hasSyncCredentials(): boolean {
+  const credentials = readSyncCredentials();
+  return Boolean(credentials.accountId && credentials.namespaceId && credentials.token);
 }
 
 export function readSyncIntervalSeconds(): number {
@@ -308,50 +335,70 @@ export function applyPayload(payload: SyncPayload): void {
   writeSyncSettings(payload.settings);
 }
 
-function syncApiUrl(endpoint: string): string {
-  const base = (endpoint || '').trim().replace(/\/+$/, '');
-  return base ? `${base}/api/sync` : '/api/sync';
+/** Shared proxy request body (see functions/api/sync.ts). */
+interface SyncProxyBody {
+  accountId: string;
+  namespaceId: string;
+  token: string;
+  code: string;
+  payload?: SyncPayload;
 }
 
-/** GET the remote payload; 404 (never synced) maps to data: null. */
-export async function fetchRemotePayload(
-  code: string,
-  endpoint: string,
-): Promise<SyncFetchResult> {
-  const url = syncApiUrl(endpoint);
+async function readError(response: Response): Promise<string | undefined> {
   try {
-    const response = await fetch(`${url}?code=${encodeURIComponent(code)}`, {
+    const body = (await response.json()) as { error?: string };
+    return typeof body.error === 'string' ? body.error : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fetch the remote payload via the same-origin proxy; never-synced = null. */
+export async function fetchRemotePayload(code: string): Promise<SyncFetchResult> {
+  const { accountId, namespaceId, token } = readSyncCredentials();
+  const body: SyncProxyBody = { accountId, namespaceId, token, code };
+  try {
+    const response = await fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
       cache: 'no-store',
     });
-    if (response.status === 404) return { ok: true, data: null };
-    if (!response.ok) return { ok: false, status: response.status };
-    const data = (await response.json()) as SyncRemoteState;
-    return { ok: true, data };
+    if (response.ok) {
+      const data = (await response.json()) as { ok: true; data: SyncRemoteState | null };
+      return { ok: true, data: data.data };
+    }
+    return { ok: false, status: response.status, message: await readError(response) };
   } catch {
     return { ok: false, status: 0 };
   }
 }
 
-export type SyncPushResult = { ok: true; savedAt: number } | { ok: false; status: number };
+export type SyncPushResult =
+  | { ok: true; savedAt: number }
+  | { ok: false; status: number; message?: string };
 
-/** PUT the payload; the server stamps savedAt and returns it. */
+/** Push the payload via the same-origin proxy; the server stamps savedAt. */
 export async function pushPayload(
   code: string,
-  endpoint: string,
   payload: SyncPayload,
   options: { keepalive?: boolean } = {},
 ): Promise<SyncPushResult> {
+  const { accountId, namespaceId, token } = readSyncCredentials();
+  const body: SyncProxyBody = { accountId, namespaceId, token, code, payload };
   try {
-    const response = await fetch(syncApiUrl(endpoint), {
-      method: 'PUT',
+    const response = await fetch('/api/sync', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, payload }),
+      body: JSON.stringify(body),
       cache: 'no-store',
       keepalive: options.keepalive === true,
     });
-    if (!response.ok) return { ok: false, status: response.status };
-    const data = (await response.json().catch(() => ({}))) as { savedAt?: number };
-    return { ok: true, savedAt: typeof data.savedAt === 'number' ? data.savedAt : Date.now() };
+    if (response.ok) {
+      const data = (await response.json().catch(() => ({}))) as { savedAt?: number };
+      return { ok: true, savedAt: typeof data.savedAt === 'number' ? data.savedAt : Date.now() };
+    }
+    return { ok: false, status: response.status, message: await readError(response) };
   } catch {
     return { ok: false, status: 0 };
   }

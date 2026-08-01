@@ -1,4 +1,0 @@
-# Local dev / deploy config for Cloudflare Pages.
-name = "nana7mi-records"
-compatibility_date = "2026-08-01"
-pages_build_output_dir = "dist"

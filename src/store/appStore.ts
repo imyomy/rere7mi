@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { fetchManifest } from '../api/client';
-import { readSyncCode, readSyncEndpoint, readSyncIntervalSeconds } from '../utils/sync';
+import { readSyncCode, readSyncIntervalSeconds } from '../utils/sync';
 import {
   DANMAKU_SCALE_STORAGE_KEY,
   DANMAKU_STORAGE_KEY,
@@ -42,7 +42,6 @@ interface AppState {
   loopPlayback: boolean;
   syncStatus: SyncStatus;
   syncCode: string;
-  syncEndpoint: string;
   /** Auto-sync interval in seconds (see SYNC_INTERVAL_OPTIONS). */
   syncInterval: number;
   syncLastSyncedAt: number;
@@ -62,7 +61,6 @@ interface AppState {
         AppState,
         | 'syncStatus'
         | 'syncCode'
-        | 'syncEndpoint'
         | 'syncInterval'
         | 'syncLastSyncedAt'
         | 'syncError'
@@ -137,7 +135,6 @@ export const useAppStore = create<AppState>()((set, get) => ({
   loopPlayback: initialLoopPlayback(),
   syncStatus: 'off',
   syncCode: readSyncCode(),
-  syncEndpoint: readSyncEndpoint(),
   syncInterval: readSyncIntervalSeconds(),
   syncLastSyncedAt: 0,
   syncError: null,

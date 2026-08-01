@@ -46,7 +46,7 @@ pnpm pages:deploy            # 构建并部署
 
 - 所有策略固化在 `pnpm-workspace.yaml`：`blockExoticSubdeps: false`、`allowBuilds`（esbuild/workerd/core-js）、`minimumReleaseAge: 0`。
 - `mpegts.js` 的运行时依赖 `webworkify-webpack` 是 git 依赖，必须用 `overrides` 固定到精确 commit（供应链安全），不要升级/移除该 override。
-- 新增依赖用 `pnpm add`；禁止引入新的重型依赖或样式方案（Tailwind/CSS Modules 等）替代现有栈。
+- 新增依赖用 `pnpm add`
 
 ## StyleX 规范
 
@@ -87,12 +87,12 @@ pnpm pages:deploy            # 构建并部署
 - 读 localStorage 数值时先判 `raw === null` 再 `Number()`：`Number(null) === 0`（不是 NaN），不判会拿 0 当合法值，默认值被钳到最小档（弹幕字号首访变成 70% 的教训）。
 - 弹幕偏好持久化：开关 `nana7mi-show-danmaku`、字号 `nana7mi-danmaku-scale`（0.7–1.5 倍，调节按钮位于播放器控件栏，改动时按比例重写弹幕 `font` 并重建实例）。主题持久化：`nana7mi-theme`（浅色值在 `src/styles/themes/light.stylex.ts`，主题类挂在 `<html>` 上，见 `App.tsx`）。
 
-## 数据同步（BYO Endpoint，勿改坏合并语义）
+## 数据同步（BYO Credentials，勿改坏合并语义）
 
-- 模式：**自带同步服务端点**。主站不绑定 KV（`functions/api/sync.ts` 无 `SYNC_KV` 时返回 501），用户部署同一 Function 到自己的 Cloudflare 账号并绑定自己的 KV，把 URL 填进同步设置（`nana7mi-sync-endpoint`）。`vite.config.ts` 的 `syncDevMock` 提供内存版 `/api/sync`，`pnpm dev` 双标签页即可联调（重启即清空）。
+- 模式：**自带 Cloudflare 凭证（BYO Credentials）**。主站零 KV 绑定、不存储凭证；用户在同步设置里填自己的 Account ID / KV Namespace ID / API Token（存 localStorage `nana7mi-sync-credentials`）。浏览器无法直连 Cloudflare KV API（无 CORS），由 `functions/api/sync.ts` 同源 POST 代理转发：读 `{accountId, namespaceId, token, code}`，写再加 `payload`，凭证经 `Authorization` 头转发上游、不落盘。`vite.config.ts` 的 `syncDevMock` 提供同协议内存版 `/api/sync`（不校验凭证），`pnpm dev` 双标签页即可联调（重启即清空）。
 - 同步码 8 位、字符集不含易混淆字符（`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`），作为 KV key `sync:<code>` 与访问凭证；服务端与前端共用同一校验规则（`src/utils/sync.ts` 的 `SYNC_CODE_RE` / `functions/api/sync.ts` 的 `CODE_RE`），改字符集要两边同步。
 - 载荷 v1：`{ v, history, historyChangedAt, settings, settingsChangedAt }`。合并语义在 `mergePayloads`：历史按条目 `updatedAt` 取新；首次绑定（`initialized=false`）并集不丢数据，之后按 `historyChangedAt` 较新一方传播删除；设置整体以 `settingsChangedAt` 较新一方生效。`detectLocalChanges` 在每次同步前根据哈希变化 bump 对应 changedAt，**不要绕过**（否则删除传播与设置覆盖会错乱）。
-- 节奏：进入页面立即同步一次 → 按 `nana7mi-sync-interval`（30s–1h，默认 60s）周期同步 → `visibilitychange`/`pagehide` 时立即再同步（keepalive flush）。引擎在 `src/hooks/useSyncEngine.ts`，状态在 `appStore`（`syncStatus/syncCode/syncEndpoint/syncInterval/syncLastSyncedAt/syncError/syncHistoryRev`）；同步合并落地后 `syncHistoryRev+1`，历史页据此刷新。
+- 节奏：进入页面立即同步一次 → 按 `nana7mi-sync-interval`（30s–1h，默认 60s）周期同步 → `visibilitychange`/`pagehide` 时立即再同步（keepalive flush）。引擎在 `src/hooks/useSyncEngine.ts`，状态在 `appStore`（`syncStatus/syncCode/syncInterval/syncLastSyncedAt/syncError/syncHistoryRev`，无 `syncEndpoint`）；未配置凭证时引擎置 `unavailable`，401/403/404/429 等上游错误映射为中文提示；同步合并落地后 `syncHistoryRev+1`，历史页据此刷新。
 
 ## 播放器约定
 
@@ -104,7 +104,7 @@ pnpm pages:deploy            # 构建并部署
 
 ## Cloudflare Pages 约定
 
-- 静态产物 `dist/` + `functions/` 目录；`wrangler.toml` 已配置 `pages_build_output_dir`。
+- 静态产物 `dist/` + `functions/` 目录；本地 wrangler 配置为 `wrangler.jsonc`（`pages_build_output_dir = "dist"`）。
 - SPA 回退：CF Pages 对无顶层 `404.html` 的项目默认启用（任意路径返回 index.html），**不需要 `_redirects`**（写了反而在 wrangler dev 报循环警告）。
 - manifest 代理函数边缘缓存 5 分钟（`Cache-Control: s-maxage=300`），响应带 `Access-Control-Allow-Origin: *`。
 
