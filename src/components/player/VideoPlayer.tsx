@@ -12,7 +12,8 @@ import { CDN_HOSTS, type ManifestFile } from '../../types';
 import { scaleDanmakuComments } from '../../utils/danmaku';
 import { GlassButton } from '../ui/GlassButton';
 import { RefreshIcon } from '../ui/icons';
-import { DanmakuSizeControl } from './DanmakuSizeControl';
+import { PlayerSettingsControl } from './PlayerSettingsControl';
+import { WebFullscreenButton } from './WebFullscreenButton';
 
 type PlayerPhase = 'connecting' | 'buffering' | 'playing' | 'error' | 'unsupported';
 
@@ -62,6 +63,21 @@ const styles = stylex.create({
     borderWidth: 1,
     borderStyle: 'solid',
     borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  // Bilibili-style webpage fullscreen: fill the viewport without the native
+  // Fullscreen API. Width/height are explicit, so aspectRatio is ignored.
+  stageWebFs: {
+    position: 'fixed',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 9990,
+    width: '100vw',
+    height: '100dvh',
+    borderRadius: 0,
+    borderStyle: 'none',
+    boxShadow: 'none',
   },
   video: {
     display: 'block',
@@ -143,10 +159,14 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const layerRef = useRef<HTMLElement | null>(null);
   const danmakuRef = useRef<InstanceType<DanmakuType> | null>(null);
-  const [sizeMount, setSizeMount] = useState<HTMLElement | null>(null);
+  const [settingsMount, setSettingsMount] = useState<HTMLElement | null>(null);
+  const [webFsMount, setWebFsMount] = useState<HTMLElement | null>(null);
+  const [webFullscreen, setWebFullscreen] = useState(false);
 
   const showDanmaku = useAppStore((state) => state.showDanmaku);
   const danmakuScale = useAppStore((state) => state.danmakuScale);
+  const playbackRate = useAppStore((state) => state.playbackRate);
+  const loopPlayback = useAppStore((state) => state.loopPlayback);
   const [libs, setLibs] = useState<PlayerLibs | null>(null);
   const [cdnIndex, setCdnIndex] = useState(0);
   const [phase, setPhase] = useState<PlayerPhase>('connecting');
@@ -233,25 +253,32 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
     wrapper.appendChild(layer);
     layerRef.current = layer;
 
-    // Host for the danmaku control, inserted into the plyr control bar so
-    // it behaves like a native control (auto-hide, fullscreen).
+    // Hosts for the settings + webpage-fullscreen controls, inserted into the
+    // plyr control bar so they behave like native controls (auto-hide,
+    // fullscreen). plyr wraps mute + slider in a .plyr__volume container, so
+    // anchor on that container (a direct child of the bar) — insertBefore
+    // requires a direct-child reference node.
     const controlsBar = container.querySelector<HTMLElement>('.plyr__controls');
     if (controlsBar) {
-      const mount = document.createElement('div');
-      mount.className = 'plyr__controls__item';
-      // Insert before the volume cluster so the danmaku control sits to the
-      // left of the mute/volume buttons. plyr wraps mute + slider in a
-      // .plyr__volume container, so anchor on that container (a direct child
-      // of the bar) — insertBefore requires a direct-child reference node.
+      const settingsMount = document.createElement('div');
+      settingsMount.className = 'plyr__controls__item';
       const muteButton = controlsBar.querySelector('[data-plyr="mute"]');
       const volumeAnchor = muteButton?.closest('.plyr__controls > *') ?? null;
-      controlsBar.insertBefore(mount, volumeAnchor);
-      setSizeMount(mount);
+      controlsBar.insertBefore(settingsMount, volumeAnchor);
+      setSettingsMount(settingsMount);
+
+      const webFsMount = document.createElement('div');
+      webFsMount.className = 'plyr__controls__item';
+      const fsButton = controlsBar.querySelector('[data-plyr="fullscreen"]');
+      const fsAnchor = fsButton?.closest('.plyr__controls > *') ?? null;
+      controlsBar.insertBefore(webFsMount, fsAnchor);
+      setWebFsMount(webFsMount);
     }
 
     return () => {
       layerRef.current = null;
-      setSizeMount(null);
+      setSettingsMount(null);
+      setWebFsMount(null);
       try {
         plyr?.destroy();
       } catch {
@@ -264,6 +291,33 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
       }
     };
   }, [libs]);
+
+  // Webpage fullscreen: lock body scroll so the fixed stage behaves like a
+  // separate view, and let Escape exit (unless a settings menu handled it).
+  useEffect(() => {
+    if (!webFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        setWebFullscreen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [webFullscreen]);
+
+  // Apply persisted playback rate / loop to the video element (survives CDN
+  // switches since mpegts reuses the same element).
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.playbackRate = playbackRate;
+  }, [playbackRate]);
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.loop = loopPlayback;
+  }, [loopPlayback]);
 
   // mpegts.js stream with CDN fallback: cdn -> cdn3 -> cdn2.
   useEffect(() => {
@@ -386,9 +440,18 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
 
   return (
     <div {...stylex.props(styles.wrap)}>
-      <div ref={rootRef} {...stylex.props(styles.stage)}>
+      <div ref={rootRef} {...stylex.props(styles.stage, webFullscreen && styles.stageWebFs)}>
         <video ref={videoRef} playsInline preload="auto" {...stylex.props(styles.video)} />
-        {sizeMount && createPortal(<DanmakuSizeControl />, sizeMount)}
+        {settingsMount && createPortal(<PlayerSettingsControl />, settingsMount)}
+        {webFsMount && (
+          createPortal(
+            <WebFullscreenButton
+              webFullscreen={webFullscreen}
+              onToggle={() => setWebFullscreen((value) => !value)}
+            />,
+            webFsMount,
+          )
+        )}
         {busy && (
           <div {...stylex.props(styles.spinnerWrap)}>
             <div {...stylex.props(styles.spinner)} />

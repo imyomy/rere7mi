@@ -1,6 +1,5 @@
 import { Switch } from '@base-ui/react/switch';
 import * as stylex from '@stylexjs/stylex';
-import { useAppStore } from '../../store/appStore';
 
 const styles = stylex.create({
   root: {
@@ -29,21 +28,25 @@ const styles = stylex.create({
   },
 });
 
+interface ToggleSwitchProps {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  ariaLabel: string;
+}
+
 /**
- * Compact danmaku on/off switch. Persisted to localStorage
- * (nana7mi-show-danmaku); rendered inside the player control popover.
+ * Compact on/off switch used inside the player settings menu. Always rendered
+ * on a dark background, so the off state uses a fixed light gray.
  */
-export function DanmakuSwitch() {
-  const showDanmaku = useAppStore((state) => state.showDanmaku);
-  const setShowDanmaku = useAppStore((state) => state.setShowDanmaku);
+export function ToggleSwitch({ checked, onCheckedChange, ariaLabel }: ToggleSwitchProps) {
   const rootClass = stylex.props(styles.root).className;
   const thumbClass = stylex.props(styles.thumb).className;
 
   return (
     <Switch.Root
-      checked={showDanmaku}
-      onCheckedChange={(checked) => setShowDanmaku(checked)}
-      aria-label="弹幕开关"
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+      aria-label={ariaLabel}
       className={rootClass}
       style={(state) => ({
         backgroundColor: state.checked

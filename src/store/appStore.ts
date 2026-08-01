@@ -3,11 +3,15 @@ import { fetchManifest } from '../api/client';
 import {
   DANMAKU_SCALE_STORAGE_KEY,
   DANMAKU_STORAGE_KEY,
+  LOOP_PLAYBACK_STORAGE_KEY,
   MAX_DANMAKU_SCALE,
   MIN_DANMAKU_SCALE,
+  PLAYBACK_RATE_STORAGE_KEY,
+  PLAYBACK_RATES,
   THEME_STORAGE_KEY,
   type Filters,
   type Manifest,
+  type PlaybackRate,
   type Theme,
 } from '../types';
 
@@ -30,11 +34,15 @@ interface AppState {
   showDanmaku: boolean;
   theme: Theme;
   danmakuScale: number;
+  playbackRate: PlaybackRate;
+  loopPlayback: boolean;
   loadManifest: (force?: boolean) => Promise<void>;
   setFilters: (partial: Partial<Filters>) => void;
   setShowDanmaku: (show: boolean) => void;
   setTheme: (theme: Theme) => void;
   setDanmakuScale: (scale: number) => void;
+  setPlaybackRate: (rate: PlaybackRate) => void;
+  setLoopPlayback: (loop: boolean) => void;
 }
 
 function filtersEqual(a: Filters, b: Filters): boolean {
@@ -70,6 +78,16 @@ function initialTheme(): Theme {
   return 'dark';
 }
 
+function initialPlaybackRate(): PlaybackRate {
+  const raw = readStorage(PLAYBACK_RATE_STORAGE_KEY);
+  const stored = Number(raw);
+  return PLAYBACK_RATES.includes(stored as PlaybackRate) ? (stored as PlaybackRate) : 1;
+}
+
+function initialLoopPlayback(): boolean {
+  return readStorage(LOOP_PLAYBACK_STORAGE_KEY) === 'true';
+}
+
 function initialDanmakuScale(): number {
   const raw = readStorage(DANMAKU_SCALE_STORAGE_KEY);
   if (raw === null) return 1;
@@ -88,6 +106,8 @@ export const useAppStore = create<AppState>()((set, get) => ({
     : true,
   theme: initialTheme(),
   danmakuScale: initialDanmakuScale(),
+  playbackRate: initialPlaybackRate(),
+  loopPlayback: initialLoopPlayback(),
   loadManifest: async (force = false) => {
     const { status } = get();
     if (!force && (status === 'loading' || status === 'ready')) return;
@@ -133,5 +153,21 @@ export const useAppStore = create<AppState>()((set, get) => ({
       // private mode etc. — the in-memory value still applies
     }
     set({ danmakuScale: next });
+  },
+  setPlaybackRate: (rate) => {
+    try {
+      localStorage.setItem(PLAYBACK_RATE_STORAGE_KEY, String(rate));
+    } catch {
+      // private mode etc. — the in-memory value still applies
+    }
+    set({ playbackRate: rate });
+  },
+  setLoopPlayback: (loop) => {
+    try {
+      localStorage.setItem(LOOP_PLAYBACK_STORAGE_KEY, String(loop));
+    } catch {
+      // private mode etc. — the in-memory value still applies
+    }
+    set({ loopPlayback: loop });
   },
 }));

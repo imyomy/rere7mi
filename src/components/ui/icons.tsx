@@ -199,3 +199,44 @@ export function TypeIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** Gear-free settings glyph (sliders) used for the player settings control. */
+export function SettingsIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <line x1="21" x2="14" y1="4" y2="4" />
+      <line x1="10" x2="3" y1="4" y2="4" />
+      <line x1="21" x2="12" y1="12" y2="12" />
+      <line x1="8" x2="3" y1="12" y2="12" />
+      <line x1="21" x2="16" y1="20" y2="20" />
+      <line x1="12" x2="3" y1="20" y2="20" />
+      <line x1="14" x2="14" y1="2" y2="6" />
+      <line x1="8" x2="8" y1="10" y2="14" />
+      <line x1="16" x2="16" y1="18" y2="22" />
+    </Icon>
+  );
+}
+
+/** Outward arrows — webpage fullscreen (fills the viewport, not native). */
+export function MaximizeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <polyline points="15 3 21 3 21 9" />
+      <polyline points="9 21 3 21 3 15" />
+      <line x1="21" x2="14" y1="3" y2="10" />
+      <line x1="3" x2="10" y1="21" y2="14" />
+    </Icon>
+  );
+}
+
+/** Inward arrows — exits webpage fullscreen. */
+export function MinimizeIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <polyline points="4 14 10 14 10 20" />
+      <polyline points="20 10 14 10 14 4" />
+      <line x1="14" x2="21" y1="10" y2="3" />
+      <line x1="3" x2="10" y1="21" y2="14" />
+    </Icon>
+  );
+}
