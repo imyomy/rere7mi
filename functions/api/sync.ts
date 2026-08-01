@@ -24,8 +24,9 @@ interface Env {
 const KV_API = 'https://api.cloudflare.com/client/v4';
 // No look-alike chars (0/O, 1/I/L) — must match src/utils/sync.ts.
 const CODE_RE = /^[A-HJ-NP-Z2-9]{8}$/;
-// Cloudflare KV error code for "key not found" (vs. a missing namespace).
-const KV_KEY_NOT_FOUND = 9109;
+// Cloudflare KV error codes for "key not found" (vs. a missing namespace).
+// 9109 is the legacy code; the current API returns 10009 (`get: 'key not found'`).
+const KV_KEY_NOT_FOUND_CODES = new Set([9109, 10009]);
 
 function json(data: unknown, status: number): Response {
   return new Response(JSON.stringify(data), {
@@ -100,13 +101,15 @@ async function upstreamError(
   if (response.status === 401) return json({ error: 'invalid token' }, 401);
   if (response.status === 403) return json({ error: 'permission denied' }, 403);
   if (response.status === 404) {
-    // A missing KV key (9109) is a normal "never synced" state; any other
-    // 404 means the namespace itself is wrong or inaccessible.
+    // A missing KV key (9109/10009) is a normal "never synced" state; any
+    // other 404 means the namespace itself is wrong or inaccessible.
     if (keyNotFoundAsNull) {
       const body = (await response.json().catch(() => null)) as {
         errors?: { code?: number }[];
       } | null;
-      const isKeyMissing = body?.errors?.some((e) => e.code === KV_KEY_NOT_FOUND);
+      const isKeyMissing = body?.errors?.some(
+        (e) => e.code !== undefined && KV_KEY_NOT_FOUND_CODES.has(e.code),
+      );
       return isKeyMissing
         ? json({ ok: true, data: null }, 200)
         : json({ error: 'namespace not found' }, 404);

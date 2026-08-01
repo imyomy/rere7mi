@@ -200,6 +200,17 @@ export function TypeIcon(props: IconProps) {
   );
 }
 
+/** Circle with a question mark — inline help affordance. */
+export function HelpIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.4 9.3a2.7 2.7 0 0 1 5.3.9c0 1.8-2.5 2.1-2.5 3.6" />
+      <line x1="12.1" y1="17.4" x2="12.1" y2="17.5" />
+    </Icon>
+  );
+}
+
 /** Gear-free settings glyph (sliders) used for the player settings control. */
 export function SettingsIcon(props: IconProps) {
   return (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
+import { Tooltip } from '@base-ui/react/tooltip';
 import * as stylex from '@stylexjs/stylex';
 import { linkSync, syncNow, unlinkSync } from '../hooks/useSyncEngine';
 import { useAppStore } from '../store/appStore';
@@ -20,6 +21,7 @@ import {
   type SyncCredentials,
 } from '../utils/sync';
 import { GlassButton } from './ui/GlassButton';
+import { HelpIcon } from './ui/icons';
 import { SelectField } from './ui/SelectField';
 
 interface SyncSettingsDialogProps {
@@ -107,6 +109,70 @@ const styles = stylex.create({
     fontSize: 12,
     color: colors.textMuted,
   },
+  // The help icon sits at the top-right corner of the label, tucked against
+  // the text instead of being vertically centered next to it.
+  labelRow: {
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+  },
+  helpButton: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 18,
+    height: 18,
+    padding: 0,
+    borderStyle: 'none',
+    borderRadius: 999,
+    backgroundColor: 'transparent',
+    color: colors.textMuted,
+    cursor: 'help',
+    ':hover': {
+      backgroundColor: colors.surfaceStrong,
+      color: colors.text,
+    },
+    ':focus-visible': {
+      outline: '2px solid',
+      outlineColor: colors.accent,
+      outlineOffset: 1,
+    },
+  },
+  // Tooltips render through a portal to <body>; keep them above the dialog
+  // popup (zIndex 71) by giving the positioner its own stacking context.
+  tooltipPositioner: {
+    zIndex: 72,
+  },
+  tooltip: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: spacing.sm,
+    maxWidth: 280,
+    paddingTop: 10,
+    paddingBottom: 10,
+    paddingLeft: 12,
+    paddingRight: 12,
+    borderRadius: radius.md,
+    backgroundColor: colors.overlayBg,
+    backdropFilter: 'blur(12px)',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: colors.border,
+    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)',
+  },
+  tooltipText: {
+    margin: 0,
+    fontSize: 12,
+    lineHeight: 1.6,
+    color: colors.textSecondary,
+  },
+  tooltipLink: {
+    fontSize: 12,
+    color: colors.accent,
+    textDecoration: 'none',
+    ':hover': {
+      textDecoration: 'underline',
+    },
+  },
   row: {
     display: 'flex',
     alignItems: 'center',
@@ -178,12 +244,6 @@ const styles = stylex.create({
   },
   statusError: {
     color: colors.danger,
-  },
-  hint: {
-    fontSize: 12,
-    color: colors.textMuted,
-    lineHeight: 1.6,
-    margin: 0,
   },
   warning: {
     fontSize: 12,
@@ -331,10 +391,46 @@ export function SyncSettingsDialog({ open, onOpenChange }: SyncSettingsDialogPro
           />
 
           <div {...stylex.props(styles.body)}>
-            <span {...stylex.props(styles.fieldLabel)}>Cloudflare 同步凭证（使用你自己的 KV 资源）</span>
-            <p {...stylex.props(styles.hint)}>
-              在 Cloudflare 创建 KV 命名空间与最小权限 API Token（权限 Workers KV Storage → Edit，资源限定到该命名空间）后填写；数据写入你自己的命名空间，本站不存储凭证。
-            </p>
+            <div {...stylex.props(styles.row, styles.labelRow)}>
+              <span {...stylex.props(styles.fieldLabel)}>Cloudflare 同步凭证（使用你自己的 KV 资源）</span>
+              <Tooltip.Root>
+                <Tooltip.Trigger
+                  className={stylex.props(styles.helpButton).className}
+                  aria-label="同步凭证说明"
+                >
+                  <HelpIcon width={14} height={14} />
+                </Tooltip.Trigger>
+                <Tooltip.Portal>
+                  <Tooltip.Positioner
+                    sideOffset={6}
+                    align="start"
+                    className={stylex.props(styles.tooltipPositioner).className}
+                  >
+                    <Tooltip.Popup className={stylex.props(styles.tooltip).className}>
+                      <p {...stylex.props(styles.tooltipText)}>
+                        凭证仅保存在本浏览器，数据写入你自己的 Cloudflare KV 命名空间。
+                      </p>
+                      <a
+                        href="https://dash.cloudflare.com/?to=/:account/workers/kv/namespaces"
+                        target="_blank"
+                        rel="noreferrer"
+                        {...stylex.props(styles.tooltipLink)}
+                      >
+                        创建 KV 命名空间
+                      </a>
+                      <a
+                        href="https://dash.cloudflare.com/profile/api-tokens/"
+                        target="_blank"
+                        rel="noreferrer"
+                        {...stylex.props(styles.tooltipLink)}
+                      >
+                        创建 API Token
+                      </a>
+                    </Tooltip.Popup>
+                  </Tooltip.Positioner>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+            </div>
             <input
               value={credentialsDraft.accountId}
               onChange={(event) => setCredentialField('accountId', event.target.value)}
@@ -365,9 +461,6 @@ export function SyncSettingsDialog({ open, onOpenChange }: SyncSettingsDialogPro
                 保存并同步
               </GlassButton>
             </div>
-            <p {...stylex.props(styles.warning)}>
-              API Token 仅保存在本浏览器，并随同步请求经本站转发至 Cloudflare；请勿在他人设备上填写。
-            </p>
           </div>
 
           {syncCode === '' ? (
