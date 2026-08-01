@@ -10,8 +10,17 @@ import { spacing } from '../../styles/tokens/spacing.stylex';
 import { typography } from '../../styles/tokens/typography.stylex';
 import { CDN_HOSTS, type ManifestFile } from '../../types';
 import { scaleDanmakuComments } from '../../utils/danmaku';
+import { formatPlaybackTime } from '../../utils/format';
+import {
+  getHistoryEntry,
+  PROGRESS_SAVE_INTERVAL_MS,
+  RESUME_END_MARGIN_SECONDS,
+  RESUME_MIN_SECONDS,
+  updateHistory,
+} from '../../utils/playbackHistory';
 import { GlassButton } from '../ui/GlassButton';
 import { RefreshIcon } from '../ui/icons';
+import { DanmakuSizeControl } from './DanmakuSizeControl';
 import { PlayerSettingsControl } from './PlayerSettingsControl';
 import { WebFullscreenButton } from './WebFullscreenButton';
 
@@ -23,6 +32,14 @@ type DanmakuType = typeof import('danmaku').default;
 
 /** Upstream fallback rule: switch CDN after 20s without playback. */
 const LOAD_TIMEOUT_MS = 20_000;
+
+/**
+ * Mid-playback stall watchdog: if the video waits (buffering) this long after
+ * having started playing, the CDN connection is likely dead — reload the
+ * stream at the same position (once per page; afterwards the manual reload
+ * button is available).
+ */
+const BUFFER_STALL_TIMEOUT_MS = 25_000;
 
 interface PlayerLibs {
   Plyr: PlyrType;
@@ -78,6 +95,83 @@ const styles = stylex.create({
     borderRadius: 0,
     borderStyle: 'none',
     boxShadow: 'none',
+  },
+  // Resume chip shown when the record has a saved playback position.
+  resumeChip: {
+    position: 'absolute',
+    top: 12,
+    left: '50%',
+    transform: 'translateX(-50%)',
+    zIndex: 3,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingLeft: 12,
+    paddingRight: 8,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: 'rgba(8, 8, 14, 0.85)',
+    backdropFilter: 'blur(12px)',
+    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
+    color: '#f4f3fb',
+  },
+  resumeText: {
+    fontSize: 13,
+    whiteSpace: 'nowrap',
+  },
+  resumeAction: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 26,
+    paddingLeft: 10,
+    paddingRight: 10,
+    borderStyle: 'none',
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    color: '#ffffff',
+    fontFamily: 'inherit',
+    fontSize: 12,
+    cursor: 'pointer',
+    transitionProperty: 'background-color',
+    transitionDuration: '150ms',
+    ':hover': {
+      backgroundColor: 'rgba(255, 111, 165, 0.85)',
+    },
+    ':focus-visible': {
+      outline: '2px solid',
+      outlineColor: 'var(--plyr-color-main, #ff6fa5)',
+      outlineOffset: 2,
+    },
+  },
+  // Stream-reload control in the plyr bar (same skin as the other buttons).
+  reloadTrigger: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 28,
+    height: 28,
+    marginLeft: 4,
+    marginRight: 4,
+    borderRadius: radius.sm,
+    borderStyle: 'none',
+    backgroundColor: 'transparent',
+    color: 'var(--plyr-video-control-color, rgba(244, 243, 251, 0.92))',
+    cursor: 'pointer',
+    transitionProperty: 'background-color',
+    transitionDuration: '150ms',
+    ':hover': {
+      backgroundColor: 'var(--plyr-video-control-background-hover, rgba(255, 255, 255, 0.14))',
+    },
+    ':focus-visible': {
+      outline: '2px solid',
+      outlineColor: 'var(--plyr-color-main, #ff6fa5)',
+      outlineOffset: 2,
+    },
   },
   video: {
     display: 'block',
@@ -159,9 +253,31 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const layerRef = useRef<HTMLElement | null>(null);
   const danmakuRef = useRef<InstanceType<DanmakuType> | null>(null);
+  const [danmakuMount, setDanmakuMount] = useState<HTMLElement | null>(null);
   const [settingsMount, setSettingsMount] = useState<HTMLElement | null>(null);
   const [webFsMount, setWebFsMount] = useState<HTMLElement | null>(null);
   const [webFullscreen, setWebFullscreen] = useState(false);
+  const [streamSeq, setStreamSeq] = useState(0);
+  const [reloadMount, setReloadMount] = useState<HTMLElement | null>(null);
+  // Position to restore after a stream reload / CDN switch.
+  const reloadPositionRef = useRef<number | null>(null);
+  // Only auto-reload once per record page, so a persistent stall doesn't loop.
+  const autoReloadedRef = useRef(false);
+  const bufferingTimerRef = useRef<number | null>(null);
+  const hadPlaybackRef = useRef(false);
+  // Saved playback position offered for resume ("上次播放到 …"). Null hides
+  // the chip; it is dismissed once the user resumes/restarts or watches past
+  // the saved point.
+  const [resume, setResume] = useState<{ position: number } | null>(null);
+
+  // Recreate the mpegts player (same CDN) at the current position — the
+  // in-page equivalent of refreshing the page.
+  const reloadStream = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    reloadPositionRef.current = video.currentTime;
+    setStreamSeq((seq) => seq + 1);
+  };
 
   const showDanmaku = useAppStore((state) => state.showDanmaku);
   const danmakuScale = useAppStore((state) => state.danmakuScale);
@@ -198,6 +314,68 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
       cancelled = true;
     };
   }, []);
+
+  // Show a resume chip when the record has a meaningful saved position.
+  useEffect(() => {
+    const entry = getHistoryEntry(record.relative_path);
+    if (
+      entry &&
+      entry.position > RESUME_MIN_SECONDS &&
+      (entry.duration <= 0 || entry.position < entry.duration - RESUME_END_MARGIN_SECONDS)
+    ) {
+      setResume({ position: entry.position });
+    }
+  }, [record.relative_path]);
+
+  // Persist playback progress (throttled + on pause/end/unmount) and feed the
+  // history list. Declared before the plyr effect so its cleanup flush runs
+  // before plyr.destroy() resets the video's currentTime.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    let lastSave = 0;
+    const save = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      updateHistory(record.relative_path, {
+        title: record.title,
+        date: record.date,
+        time: record.time,
+        duration,
+        position: video.currentTime,
+      });
+    };
+    const onTimeUpdate = () => {
+      const now = Date.now();
+      if (now - lastSave >= PROGRESS_SAVE_INTERVAL_MS) {
+        lastSave = now;
+        save();
+      }
+      // Auto-hide the chip once playback advances past the saved point.
+      setResume((current) =>
+        current && video.currentTime > current.position + 3 ? null : current,
+      );
+    };
+    const onPause = () => save();
+    const onEnded = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      updateHistory(record.relative_path, {
+        title: record.title,
+        date: record.date,
+        time: record.time,
+        duration,
+        position: duration,
+      });
+    };
+    video.addEventListener('timeupdate', onTimeUpdate);
+    video.addEventListener('pause', onPause);
+    video.addEventListener('ended', onEnded);
+    return () => {
+      video.removeEventListener('timeupdate', onTimeUpdate);
+      video.removeEventListener('pause', onPause);
+      video.removeEventListener('ended', onEnded);
+      save();
+    };
+  }, [record]);
 
   // Plyr skin around the video element + an imperative danmaku layer
   // inside the plyr container so it follows fullscreen.
@@ -260,24 +438,41 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
     // requires a direct-child reference node.
     const controlsBar = container.querySelector<HTMLElement>('.plyr__controls');
     if (controlsBar) {
-      const settingsMount = document.createElement('div');
-      settingsMount.className = 'plyr__controls__item';
       const muteButton = controlsBar.querySelector('[data-plyr="mute"]');
       const volumeAnchor = muteButton?.closest('.plyr__controls > *') ?? null;
+
+      // Danmaku control, then settings, both to the left of the volume
+      // cluster; web fullscreen to the left of the native fullscreen button.
+      const danmakuMount = document.createElement('div');
+      danmakuMount.className = 'plyr__controls__item';
+      controlsBar.insertBefore(danmakuMount, volumeAnchor);
+      setDanmakuMount(danmakuMount);
+
+      const settingsMount = document.createElement('div');
+      settingsMount.className = 'plyr__controls__item';
       controlsBar.insertBefore(settingsMount, volumeAnchor);
       setSettingsMount(settingsMount);
 
-      const webFsMount = document.createElement('div');
-      webFsMount.className = 'plyr__controls__item';
       const fsButton = controlsBar.querySelector('[data-plyr="fullscreen"]');
       const fsAnchor = fsButton?.closest('.plyr__controls > *') ?? null;
+
+      // Stream reload sits left of the webpage-fullscreen button.
+      const reloadMount = document.createElement('div');
+      reloadMount.className = 'plyr__controls__item';
+      controlsBar.insertBefore(reloadMount, fsAnchor);
+      setReloadMount(reloadMount);
+
+      const webFsMount = document.createElement('div');
+      webFsMount.className = 'plyr__controls__item';
       controlsBar.insertBefore(webFsMount, fsAnchor);
       setWebFsMount(webFsMount);
     }
 
     return () => {
       layerRef.current = null;
+      setDanmakuMount(null);
       setSettingsMount(null);
+      setReloadMount(null);
       setWebFsMount(null);
       try {
         plyr?.destroy();
@@ -319,7 +514,9 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
     if (videoRef.current) videoRef.current.loop = loopPlayback;
   }, [loopPlayback]);
 
-  // mpegts.js stream with CDN fallback: cdn -> cdn3 -> cdn2.
+  // mpegts.js stream with CDN fallback: cdn -> cdn3 -> cdn2. Re-runs when
+  // cdnIndex or streamSeq changes (CDN switch / manual or watchdog reload),
+  // restoring the previous playback position.
   useEffect(() => {
     if (!libs) return;
     if (!libs.mpegts.isSupported()) {
@@ -331,6 +528,11 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
 
     const url = videoUrl(CDN_HOSTS[cdnIndex], record.relative_path);
     let disposed = false;
+
+    // Position to restore from a reload/CDN switch, consumed once.
+    const resumePosition = reloadPositionRef.current;
+    reloadPositionRef.current = null;
+    hadPlaybackRef.current = false;
 
     setPhase('connecting');
     setErrorMsg(null);
@@ -349,36 +551,74 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
       if (!disposed) tryNextCdn();
     }, LOAD_TIMEOUT_MS);
 
+    const clearStallWatchdog = () => {
+      if (bufferingTimerRef.current !== null) {
+        window.clearTimeout(bufferingTimerRef.current);
+        bufferingTimerRef.current = null;
+      }
+    };
+
+    const handleLoadedMetadata = () => {
+      if (disposed || resumePosition === null) return;
+      if (Number.isFinite(resumePosition) && resumePosition > 0) {
+        try {
+          video.currentTime = resumePosition;
+        } catch {
+          // not seekable yet — ignore, playback continues from the start
+        }
+      }
+    };
     const handlePlaying = () => {
       if (disposed) return;
+      hadPlaybackRef.current = true;
+      clearStallWatchdog();
       window.clearTimeout(timeoutId);
       setPhase('playing');
     };
     const handleWaiting = () => {
-      if (!disposed) setPhase('buffering');
+      if (disposed) return;
+      setPhase('buffering');
+      // Only self-heal stalls that happen after playback started; the initial
+      // connect stall is covered by LOAD_TIMEOUT_MS + CDN switch.
+      if (!hadPlaybackRef.current || bufferingTimerRef.current !== null) return;
+      bufferingTimerRef.current = window.setTimeout(() => {
+        bufferingTimerRef.current = null;
+        if (disposed || autoReloadedRef.current) return;
+        // CDN connection is likely dead (data stopped flowing but the socket
+        // is still open). One automatic in-place reload per page.
+        autoReloadedRef.current = true;
+        reloadPositionRef.current = video.currentTime;
+        setStreamSeq((seq) => seq + 1);
+      }, BUFFER_STALL_TIMEOUT_MS);
     };
     const handleError = () => {
       if (!disposed) tryNextCdn();
     };
 
+    video.addEventListener('loadedmetadata', handleLoadedMetadata);
     video.addEventListener('playing', handlePlaying);
     video.addEventListener('waiting', handleWaiting);
     player.on(libs.mpegts.Events.ERROR, handleError);
 
     function tryNextCdn() {
       window.clearTimeout(timeoutId);
+      clearStallWatchdog();
       if (disposed) return;
       if (cdnIndex >= CDN_HOSTS.length - 1) {
         setPhase('error');
         setErrorMsg('所有 CDN 节点均无法加载该视频，请稍后重试');
         return;
       }
+      // Keep the current position across the CDN switch.
+      reloadPositionRef.current = videoRef.current?.currentTime ?? 0;
       setCdnIndex(cdnIndex + 1);
     }
 
     return () => {
       disposed = true;
+      clearStallWatchdog();
       window.clearTimeout(timeoutId);
+      video.removeEventListener('loadedmetadata', handleLoadedMetadata);
       video.removeEventListener('playing', handlePlaying);
       video.removeEventListener('waiting', handleWaiting);
       player.off(libs.mpegts.Events.ERROR, handleError);
@@ -388,7 +628,7 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
         // already destroyed
       }
     };
-  }, [libs, cdnIndex, record.relative_path]);
+  }, [libs, cdnIndex, streamSeq, record.relative_path]);
 
   // Create the danmaku stage once comments are parsed.
   useEffect(() => {
@@ -442,7 +682,21 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
     <div {...stylex.props(styles.wrap)}>
       <div ref={rootRef} {...stylex.props(styles.stage, webFullscreen && styles.stageWebFs)}>
         <video ref={videoRef} playsInline preload="auto" {...stylex.props(styles.video)} />
+        {danmakuMount && createPortal(<DanmakuSizeControl />, danmakuMount)}
         {settingsMount && createPortal(<PlayerSettingsControl />, settingsMount)}
+        {reloadMount &&
+          createPortal(
+            <button
+              type="button"
+              aria-label="重载视频流"
+              title="重载视频流"
+              onClick={reloadStream}
+              {...stylex.props(styles.reloadTrigger)}
+            >
+              <RefreshIcon />
+            </button>,
+            reloadMount,
+          )}
         {webFsMount && (
           createPortal(
             <WebFullscreenButton
@@ -451,6 +705,43 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
             />,
             webFsMount,
           )
+        )}
+        {resume && phase !== 'error' && phase !== 'unsupported' && (
+          <div {...stylex.props(styles.resumeChip)}>
+            <span {...stylex.props(styles.resumeText)}>
+              上次播放到 {formatPlaybackTime(resume.position)}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const video = videoRef.current;
+                if (!video) return;
+                video.currentTime = resume.position;
+                setResume(null);
+                void video.play().catch(() => {
+                  // autoplay may be blocked; plyr's play button covers it
+                });
+              }}
+              {...stylex.props(styles.resumeAction)}
+            >
+              继续
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const video = videoRef.current;
+                if (!video) return;
+                video.currentTime = 0;
+                setResume(null);
+                void video.play().catch(() => {
+                  // autoplay may be blocked; plyr's play button covers it
+                });
+              }}
+              {...stylex.props(styles.resumeAction)}
+            >
+              从头
+            </button>
+          </div>
         )}
         {busy && (
           <div {...stylex.props(styles.spinnerWrap)}>

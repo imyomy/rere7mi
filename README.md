@@ -6,9 +6,11 @@ B 站虚拟主播「七海Nana7mi」历史录播在线回放站。基于公开�
 
 - 录播清单浏览：顶栏搜索（标题/文件名）、日期范围、排序（日期/标题/大小）、升/降序、分页（每页 50 条）
 - 播放页：mpegts.js 转 FLV 为 MSE 播放，plyr 控件皮肤，CDN 容错（`cdn → cdn3 → cdn2`，20s 超时或加载失败自动切换）
-- 弹幕：解析 BililiveRecorder XML（普通弹幕 / SC / 礼物 / 上船），canvas 引擎渲染，开关与字号可调（持久化到 `localStorage`：`nana7mi-show-danmaku` / `nana7mi-danmaku-scale`），播放器控件栏的设置（齿轮）按钮弹出深色二级菜单：弹幕设置（开关 + 自定义字号 30–150%）、播放速度（0.5×–2×）、循环播放（均持久化到 localStorage，随 plyr 控制栏显隐/全屏）；另有网页全屏按钮（铺满视口，非原生全屏，Esc 退出）
+- 弹幕：解析 BililiveRecorder XML（普通弹幕 / SC / 礼物 / 上船），canvas 引擎渲染，开关与字号可调（持久化到 `localStorage`：`nana7mi-show-danmaku` / `nana7mi-danmaku-scale`），播放器控件栏：独立的「弹」按钮菜单（弹幕开关 + 自定义字号 30–150%）与设置（齿轮）二级菜单（播放速度 0.5×–2×、循环播放），设置持久化到 localStorage，随 plyr 控制栏显隐/全屏；另有网页全屏按钮（铺满视口，非原生全屏，Esc 退出）
 - 深链：`/?record=<URL 编码的 relative_path>` 直达播放页；筛选条件同步到 URL query，可分享/回退
 - 主题：浅色/深色切换（顶栏按钮，`localStorage` key `nana7mi-theme`，首次访问跟随系统偏好），浅色主题通过 `stylex.createTheme` 覆盖颜色 token
+- 播放进度记忆：播放中每 5s（暂停/结束/离开时）写入 localStorage，再次打开时弹出「上次播放到 …」续播提示（继续 / 从头）
+- 播放历史：顶栏时钟按钮进入 `?view=history` 页面，列出最近 100 条播放记录（标题/日期/进度条/继续播放/删除/清空），数据本地持久化
 - 悬浮快捷操作（FAB）：展开式按钮，返回最上方 / 返回最下方
 - 现代化 UI：StyleX 原子 CSS + 克制的 frosted glass（`backdrop-filter`），base-ui 无样式组件（Select / Switch / Tooltip）
 

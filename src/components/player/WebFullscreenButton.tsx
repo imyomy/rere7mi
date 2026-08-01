@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { radius } from '../../styles/tokens/radius.stylex';
-import { MaximizeIcon, MinimizeIcon } from '../ui/icons';
+import { WebFullscreenIcon } from '../ui/icons';
 
 const styles = stylex.create({
   root: {
@@ -54,7 +54,7 @@ export function WebFullscreenButton({ webFullscreen, onToggle }: WebFullscreenBu
         onClick={onToggle}
         {...stylex.props(styles.trigger)}
       >
-        {webFullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
+        <WebFullscreenIcon />
       </button>
     </div>
   );

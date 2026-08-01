@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex';
 import { useAppStore } from '../store/appStore';
+import { breakpoints } from '../styles/tokens/breakpoints.stylex';
 import { colors } from '../styles/tokens/colors.stylex';
 import { radius } from '../styles/tokens/radius.stylex';
 import { spacing } from '../styles/tokens/spacing.stylex';
@@ -26,11 +27,23 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     gap: 8,
+    // min-width:0 lets the wrap honour flex-basis 100% on mobile (its
+    // min-content width would otherwise overflow the bar).
+    minWidth: 0,
+    flexShrink: 0,
+    // On mobile the date range takes its own full row so the two inputs share
+    // the width instead of overflowing the bar.
+    flexBasis: {
+      default: 'auto',
+      [breakpoints.mobile]: '100%',
+    },
   },
   fieldIcon: {
     color: colors.textMuted,
   },
   dateInput: {
+    flexGrow: 1,
+    minWidth: 0,
     height: 38,
     paddingLeft: 10,
     paddingRight: 10,

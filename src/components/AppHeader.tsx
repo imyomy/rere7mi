@@ -2,9 +2,11 @@ import type { ReactNode } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { useAppStore } from '../store/appStore';
 import { navigateTo, useUrlParams } from '../hooks/useUrlState';
+import { breakpoints } from '../styles/tokens/breakpoints.stylex';
 import { colors } from '../styles/tokens/colors.stylex';
 import { radius } from '../styles/tokens/radius.stylex';
 import { spacing } from '../styles/tokens/spacing.stylex';
+import { HistoryNavButton } from './HistoryNavButton';
 import { SearchIcon } from './ui/icons';
 import { ThemeToggle } from './ui/ThemeToggle';
 
@@ -24,24 +26,42 @@ const styles = stylex.create({
     borderBottomColor: colors.border,
   },
   inner: {
-    display: 'flex',
+    display: 'grid',
     alignItems: 'center',
-    flexWrap: 'wrap',
     gap: spacing.md,
     maxWidth: 1200,
     marginLeft: 'auto',
     marginRight: 'auto',
     paddingTop: spacing.md,
     paddingBottom: spacing.md,
-    paddingLeft: spacing.xl,
-    paddingRight: spacing.xl,
+    paddingLeft: {
+      default: spacing.xl,
+      [breakpoints.mobile]: spacing.md,
+    },
+    paddingRight: {
+      default: spacing.xl,
+      [breakpoints.mobile]: spacing.md,
+    },
+    // 3-column grid keeps the search dead-centre at every width: equal 1fr
+    // side columns on desktop; on mobile the search moves to its own
+    // full-width centred row below the logo/buttons.
+    // The middle track caps at 400px so the equal 1fr side columns always
+    // have room for the header buttons (otherwise the right track clamps to
+    // its content and the search drifts off-centre at ~641-705px widths).
+    gridTemplateColumns: {
+      default: '1fr minmax(180px, 400px) 1fr',
+      [breakpoints.mobile]: '1fr auto 1fr',
+    },
+    gridTemplateAreas: {
+      default: '"brand search right"',
+      [breakpoints.mobile]: '"brand . right" "search search search"',
+    },
   },
   brand: {
     display: 'flex',
     alignItems: 'center',
     gap: 10,
-    flexGrow: 1,
-    flexBasis: 0,
+    gridArea: 'brand',
     cursor: 'pointer',
     borderRadius: radius.sm,
     textDecoration: 'none',
@@ -77,17 +97,19 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     display: 'none',
-    '@media (min-width: 640px)': {
+    // Only show once the side columns are wide enough to keep the search
+    // perfectly centred (below this the logo alone is shown).
+    '@media (min-width: 900px)': {
       display: 'inline',
     },
   },
   searchWrap: {
     position: 'relative',
-    flexGrow: 1,
-    flexBasis: 300,
-    flexShrink: 1,
-    minWidth: 160,
+    gridArea: 'search',
+    width: '100%',
     maxWidth: 440,
+    // Keep the input centred when maxWidth caps it on the full-width mobile row.
+    justifySelf: 'center',
   },
   searchIcon: {
     position: 'absolute',
@@ -99,6 +121,7 @@ const styles = stylex.create({
   },
   searchInput: {
     width: '100%',
+    minWidth: 0,
     height: 38,
     paddingLeft: 34,
     paddingRight: 12,
@@ -129,9 +152,7 @@ const styles = stylex.create({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    flexGrow: 1,
-    flexBasis: 0,
-    minWidth: 0,
+    gridArea: 'right',
     gap: spacing.md,
   },
 });
@@ -181,6 +202,7 @@ export function AppHeader({ right }: AppHeaderProps) {
         </div>
         <div {...stylex.props(styles.right)}>
           {right}
+          <HistoryNavButton />
           <ThemeToggle />
         </div>
       </div>

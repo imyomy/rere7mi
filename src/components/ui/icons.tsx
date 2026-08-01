@@ -217,26 +217,27 @@ export function SettingsIcon(props: IconProps) {
   );
 }
 
-/** Outward arrows — webpage fullscreen (fills the viewport, not native). */
-export function MaximizeIcon(props: IconProps) {
+/**
+ * Webpage-fullscreen glyph: a left arrow and a right arrow (fills the
+ * viewport, not native fullscreen).
+ */
+export function WebFullscreenIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <polyline points="15 3 21 3 21 9" />
-      <polyline points="9 21 3 21 3 15" />
-      <line x1="21" x2="14" y1="3" y2="10" />
-      <line x1="3" x2="10" y1="21" y2="14" />
+      <path d="M11 12H4" />
+      <path d="m6 9-3 3 3 3" />
+      <path d="M13 12h7" />
+      <path d="m18 9 3 3-3 3" />
     </Icon>
   );
 }
 
-/** Inward arrows — exits webpage fullscreen. */
-export function MinimizeIcon(props: IconProps) {
+/** History clock — opens the playback history view from the header. */
+export function ClockIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <polyline points="4 14 10 14 10 20" />
-      <polyline points="20 10 14 10 14 4" />
-      <line x1="14" x2="21" y1="10" y2="3" />
-      <line x1="3" x2="10" y1="21" y2="14" />
+      <circle cx="12" cy="12" r="9" />
+      <polyline points="12 7 12 12 15.5 14" />
     </Icon>
   );
 }

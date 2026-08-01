@@ -2,23 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { useAppStore } from '../../store/appStore';
 import { radius } from '../../styles/tokens/radius.stylex';
-import {
-  DANMAKU_SCALE_STEP,
-  MAX_DANMAKU_SCALE,
-  MIN_DANMAKU_SCALE,
-  PLAYBACK_RATES,
-} from '../../types';
+import { PLAYBACK_RATES } from '../../types';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
-import {
-  ArrowLeftIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  MinusIcon,
-  PlusIcon,
-  SettingsIcon,
-} from '../ui/icons';
+import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, SettingsIcon } from '../ui/icons';
 
-type SettingsView = 'root' | 'danmaku' | 'speed';
+type SettingsView = 'root' | 'speed';
 
 const styles = stylex.create({
   root: {
@@ -54,10 +42,16 @@ const styles = stylex.create({
   },
   panel: {
     position: 'absolute',
-    right: 0,
+    left: '50%',
+    transform: 'translateX(-50%)',
     bottom: 'calc(100% + 10px)',
     zIndex: 5,
-    minWidth: 224,
+    // Explicit width (not just min-width): the panel is absolutely positioned
+    // with a shrink-to-fit width, where width:100% rows collapse to content
+    // while block rows stretch — making rows uneven.
+    width: 232,
+    display: 'flex',
+    flexDirection: 'column',
     paddingTop: 6,
     paddingBottom: 6,
     borderRadius: radius.md,
@@ -85,7 +79,6 @@ const styles = stylex.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
-    width: '100%',
     paddingTop: 8,
     paddingBottom: 8,
     paddingLeft: 14,
@@ -113,6 +106,7 @@ const styles = stylex.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
+    width: '100%',
     paddingTop: 8,
     paddingBottom: 8,
     paddingLeft: 14,
@@ -137,7 +131,6 @@ const styles = stylex.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
-    width: '100%',
     paddingTop: 8,
     paddingBottom: 8,
     paddingLeft: 14,
@@ -163,74 +156,6 @@ const styles = stylex.create({
   check: {
     color: 'var(--plyr-color-main, #ff6fa5)',
   },
-  sizeControl: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-  },
-  stepButton: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 24,
-    height: 24,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
-    color: '#f4f3fb',
-    fontFamily: 'inherit',
-    cursor: 'pointer',
-    transitionProperty: 'background-color, border-color',
-    transitionDuration: '150ms',
-    ':hover': {
-      backgroundColor: 'rgba(255, 255, 255, 0.14)',
-      borderColor: 'rgba(255, 255, 255, 0.3)',
-    },
-    ':focus-visible': {
-      outline: '2px solid',
-      outlineColor: 'var(--plyr-color-main, #ff6fa5)',
-      outlineOffset: 2,
-    },
-    ':disabled': {
-      opacity: 0.4,
-      cursor: 'not-allowed',
-    },
-  },
-  inputWrap: {
-    display: 'flex',
-    alignItems: 'center',
-    height: 26,
-    paddingLeft: 8,
-    paddingRight: 8,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    borderRadius: radius.sm,
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
-    transitionProperty: 'border-color',
-    transitionDuration: '150ms',
-    ':focus-within': {
-      borderColor: 'var(--plyr-color-main, #ff6fa5)',
-    },
-  },
-  input: {
-    width: 36,
-    padding: 0,
-    borderStyle: 'none',
-    outline: 'none',
-    backgroundColor: 'transparent',
-    color: '#f4f3fb',
-    fontSize: 13,
-    fontVariantNumeric: 'tabular-nums',
-    textAlign: 'right',
-  },
-  percent: {
-    marginLeft: 2,
-    fontSize: 12,
-    color: 'rgba(244, 243, 251, 0.45)',
-  },
 });
 
 function formatRate(rate: number): string {
@@ -240,8 +165,8 @@ function formatRate(rate: number): string {
 /**
  * Unified player settings control rendered inside the plyr control bar
  * (mounted via portal into .plyr__controls by VideoPlayer). A gear trigger
- * opens a dark two-level menu:
- *   root  → 弹幕设置 (switch + font size) / 播放速度 (preset rates) / 循环播放
+ * opens a dark two-level menu: 播放速度 (preset rates) and 循环播放.
+ * Danmaku settings live in their own standalone control (DanmakuSizeControl).
  * Note: plyr's settings menu only accepts built-in options, so a custom
  * popover is kept instead — styled with plyr's menu vars to match.
  */
@@ -250,23 +175,14 @@ export function PlayerSettingsControl() {
   const [view, setView] = useState<SettingsView>('root');
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const showDanmaku = useAppStore((state) => state.showDanmaku);
-  const setShowDanmaku = useAppStore((state) => state.setShowDanmaku);
-  const danmakuScale = useAppStore((state) => state.danmakuScale);
-  const setDanmakuScale = useAppStore((state) => state.setDanmakuScale);
   const playbackRate = useAppStore((state) => state.playbackRate);
   const setPlaybackRate = useAppStore((state) => state.setPlaybackRate);
   const loopPlayback = useAppStore((state) => state.loopPlayback);
   const setLoopPlayback = useAppStore((state) => state.setLoopPlayback);
-  // Pending text typed in the size input; null means "show the store value".
-  const [draft, setDraft] = useState<string | null>(null);
 
-  // Reset to the root view + uncommitted input whenever the menu closes.
+  // Reset to the root view whenever the menu closes.
   useEffect(() => {
-    if (!open) {
-      setView('root');
-      setDraft(null);
-    }
+    if (!open) setView('root');
   }, [open]);
 
   // Close the menu on outside click or Escape.
@@ -293,17 +209,6 @@ export function PlayerSettingsControl() {
     };
   }, [open]);
 
-  const commitDraft = () => {
-    if (draft === null) return;
-    const parsed = Number(draft);
-    if (Number.isFinite(parsed) && draft !== '') {
-      setDanmakuScale(parsed / 100);
-    }
-    setDraft(null);
-  };
-
-  const inputValue = draft ?? String(Math.round(danmakuScale * 100));
-
   return (
     <div ref={rootRef} {...stylex.props(styles.root)}>
       <button
@@ -320,17 +225,6 @@ export function PlayerSettingsControl() {
           {view === 'root' && (
             <>
               <div {...stylex.props(styles.header)}>设置</div>
-              <button
-                type="button"
-                onClick={() => setView('danmaku')}
-                {...stylex.props(styles.row)}
-              >
-                <span>弹幕设置</span>
-                <span {...stylex.props(styles.rowValue)}>
-                  {showDanmaku ? '开' : '关'}
-                  <ChevronRightIcon width={14} height={14} />
-                </span>
-              </button>
               <button
                 type="button"
                 onClick={() => setView('speed')}
@@ -350,82 +244,6 @@ export function PlayerSettingsControl() {
                   onCheckedChange={setLoopPlayback}
                   ariaLabel="循环播放"
                 />
-              </div>
-            </>
-          )}
-          {view === 'danmaku' && (
-            <>
-              <button
-                type="button"
-                onClick={() => setView('root')}
-                {...stylex.props(styles.row)}
-              >
-                <span {...stylex.props(styles.rowValue)}>
-                  <ArrowLeftIcon width={14} height={14} />
-                </span>
-                <span>弹幕设置</span>
-                <span />
-              </button>
-              <div {...stylex.props(styles.divider)} />
-              <div {...stylex.props(styles.rowStatic)}>
-                <span>弹幕开关</span>
-                <ToggleSwitch
-                  checked={showDanmaku}
-                  onCheckedChange={setShowDanmaku}
-                  ariaLabel="弹幕开关"
-                />
-              </div>
-              <div {...stylex.props(styles.divider)} />
-              <div {...stylex.props(styles.rowStatic)}>
-                <span>字号</span>
-                <div {...stylex.props(styles.sizeControl)}>
-                  <button
-                    type="button"
-                    aria-label="缩小弹幕"
-                    disabled={danmakuScale <= MIN_DANMAKU_SCALE}
-                    onClick={() => {
-                      setDraft(null);
-                      setDanmakuScale(danmakuScale - DANMAKU_SCALE_STEP);
-                    }}
-                    {...stylex.props(styles.stepButton)}
-                  >
-                    <MinusIcon />
-                  </button>
-                  <div {...stylex.props(styles.inputWrap)}>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      aria-label="弹幕字号百分比"
-                      value={inputValue}
-                      onChange={(event) => {
-                        // Keep digits only so the commit parse stays clean.
-                        setDraft(event.target.value.replace(/[^\d]/g, '').slice(0, 3));
-                      }}
-                      onBlur={commitDraft}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.currentTarget.blur();
-                        }
-                      }}
-                      {...stylex.props(styles.input)}
-                    />
-                    <span aria-hidden="true" {...stylex.props(styles.percent)}>
-                      %
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="放大弹幕"
-                    disabled={danmakuScale >= MAX_DANMAKU_SCALE}
-                    onClick={() => {
-                      setDraft(null);
-                      setDanmakuScale(danmakuScale + DANMAKU_SCALE_STEP);
-                    }}
-                    {...stylex.props(styles.stepButton)}
-                  >
-                    <PlusIcon />
-                  </button>
-                </div>
               </div>
             </>
           )}

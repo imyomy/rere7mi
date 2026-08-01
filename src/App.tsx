@@ -5,6 +5,7 @@ import { GlobalBackground } from './components/GlobalBackground';
 import { ArrowToBottomIcon, ArrowToTopIcon } from './components/ui/icons';
 import { useFilterUrlSync } from './hooks/useFilterUrlSync';
 import { useUrlParams } from './hooks/useUrlState';
+import HistoryPage from './pages/HistoryPage';
 import HomePage from './pages/HomePage';
 import WatchPage from './pages/WatchPage';
 import { useAppStore } from './store/appStore';
@@ -76,7 +77,13 @@ export default function App() {
           },
         ]}
       />
-      {record ? <WatchPage key={record} record={record} /> : <HomePage />}
+      {record ? (
+        <WatchPage key={record} record={record} />
+      ) : params.get('view') === 'history' ? (
+        <HistoryPage />
+      ) : (
+        <HomePage />
+      )}
     </div>
   );
 }

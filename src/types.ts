@@ -58,3 +58,4 @@ export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export type PlaybackRate = (typeof PLAYBACK_RATES)[number];
 export const PLAYBACK_RATE_STORAGE_KEY = 'nana7mi-playback-rate';
 export const LOOP_PLAYBACK_STORAGE_KEY = 'nana7mi-loop-playback';
+export const PLAYBACK_HISTORY_KEY = 'nana7mi-playback-history';
