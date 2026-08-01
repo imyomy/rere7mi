@@ -122,10 +122,10 @@ export const useAppStore = create<AppState>()((set, get) => ({
     set({ theme });
   },
   setDanmakuScale: (scale) => {
-    // Round to one decimal so the persisted value stays clean.
+    // Round to two decimals so typed percentages stay clean.
     const next = Math.min(
       MAX_DANMAKU_SCALE,
-      Math.max(MIN_DANMAKU_SCALE, Math.round(scale * 10) / 10),
+      Math.max(MIN_DANMAKU_SCALE, Math.round(scale * 100) / 100),
     );
     try {
       localStorage.setItem(DANMAKU_SCALE_STORAGE_KEY, String(next));

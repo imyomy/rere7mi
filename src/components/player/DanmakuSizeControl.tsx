@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { useAppStore } from '../../store/appStore';
-import { colors } from '../../styles/tokens/colors.stylex';
 import { radius } from '../../styles/tokens/radius.stylex';
 import { DANMAKU_SCALE_STEP, MAX_DANMAKU_SCALE, MIN_DANMAKU_SCALE } from '../../types';
-import { MinusIcon, PlusIcon, TypeIcon } from '../ui/icons';
+import { DanmakuSwitch } from '../ui/DanmakuSwitch';
+import { MinusIcon, PlusIcon } from '../ui/icons';
 
 const styles = stylex.create({
   root: {
@@ -38,60 +38,87 @@ const styles = stylex.create({
       outlineOffset: 2,
     },
   },
+  // "弹" glyph badge so the control reads as an icon in the plyr bar.
+  glyph: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    backgroundColor: 'rgba(255, 111, 165, 0.16)',
+    color: '#ffc7dc',
+    fontSize: 12,
+    fontWeight: 700,
+    lineHeight: 1,
+  },
   panel: {
     position: 'absolute',
     right: 0,
     bottom: 'calc(100% + 10px)',
     zIndex: 5,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 10,
-    paddingBottom: 10,
-    paddingLeft: 12,
-    paddingRight: 12,
+    minWidth: 216,
+    paddingTop: 6,
+    paddingBottom: 6,
     borderRadius: radius.md,
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: colors.border,
-    backgroundColor: colors.overlayBg,
+    // Reuse plyr's menu skin vars: the player overlay is always dark, so the
+    // popover stays dark (and light text) regardless of the site theme.
+    borderColor: 'var(--plyr-menu-border-color, rgba(255, 255, 255, 0.14))',
+    backgroundColor: 'var(--plyr-menu-background, rgba(20, 18, 31, 0.92))',
     backdropFilter: 'blur(12px)',
-    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
-    color: colors.text,
+    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.6)',
+    color: 'var(--plyr-menu-color, #f4f3fb)',
   },
-  panelLabel: {
-    fontSize: 11,
-    color: colors.textMuted,
-    whiteSpace: 'nowrap',
-  },
-  stepper: {
+  row: {
     display: 'flex',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'space-between',
+    gap: 20,
+    paddingTop: 7,
+    paddingBottom: 7,
+    paddingLeft: 14,
+    paddingRight: 14,
+  },
+  divider: {
+    height: 1,
+    marginLeft: 14,
+    marginRight: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  rowLabel: {
+    fontSize: 13,
+    color: 'rgba(244, 243, 251, 0.66)',
+    whiteSpace: 'nowrap',
+  },
+  sizeControl: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
   },
   stepButton: {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 28,
-    height: 28,
+    width: 24,
+    height: 24,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderStyle: 'solid',
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    color: colors.text,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    color: '#f4f3fb',
     cursor: 'pointer',
     transitionProperty: 'background-color, border-color',
     transitionDuration: '150ms',
     ':hover': {
-      backgroundColor: colors.surfaceStrong,
-      borderColor: colors.borderStrong,
+      backgroundColor: 'rgba(255, 255, 255, 0.14)',
+      borderColor: 'rgba(255, 255, 255, 0.3)',
     },
     ':focus-visible': {
       outline: '2px solid',
-      outlineColor: colors.accent,
+      outlineColor: 'var(--plyr-color-main, #ff6fa5)',
       outlineOffset: 2,
     },
     ':disabled': {
@@ -99,28 +126,64 @@ const styles = stylex.create({
       cursor: 'not-allowed',
     },
   },
-  value: {
-    minWidth: 42,
-    textAlign: 'center',
-    fontSize: 12,
+  inputWrap: {
+    display: 'flex',
+    alignItems: 'center',
+    height: 26,
+    paddingLeft: 8,
+    paddingRight: 8,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    borderRadius: radius.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    transitionProperty: 'border-color',
+    transitionDuration: '150ms',
+    ':focus-within': {
+      borderColor: 'var(--plyr-color-main, #ff6fa5)',
+    },
+  },
+  input: {
+    width: 36,
+    padding: 0,
+    borderStyle: 'none',
+    outline: 'none',
+    backgroundColor: 'transparent',
+    color: '#f4f3fb',
+    fontSize: 13,
     fontVariantNumeric: 'tabular-nums',
-    color: colors.text,
-    userSelect: 'none',
+    textAlign: 'right',
+  },
+  percent: {
+    marginLeft: 2,
+    fontSize: 12,
+    color: 'rgba(244, 243, 251, 0.45)',
   },
 });
 
 /**
- * Danmaku font-size control rendered inside the plyr control bar
- * (mounted via portal into .plyr__controls by VideoPlayer). The trigger is a
- * single button; clicking it opens a popover with − / value / + steppers.
+ * Danmaku control rendered inside the plyr control bar (mounted via portal
+ * into .plyr__controls by VideoPlayer). The trigger is a "弹" glyph button;
+ * clicking it opens a dark row-based menu with an on/off switch and a custom
+ * percentage input for font size (30–150%, clamped and persisted).
+ *
+ * Note: plyr's settings menu only accepts built-in options (quality/speed/
+ * captions), so a custom popover is kept instead — styled dark to match.
  */
 export function DanmakuSizeControl() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const danmakuScale = useAppStore((state) => state.danmakuScale);
   const setDanmakuScale = useAppStore((state) => state.setDanmakuScale);
+  // Pending text typed in the size input; null means "show the store value".
+  const [draft, setDraft] = useState<string | null>(null);
 
-  // Close the popover on outside click or Escape.
+  // Reset uncommitted input when the menu closes.
+  useEffect(() => {
+    if (!open) setDraft(null);
+  }, [open]);
+
+  // Close the menu on outside click or Escape.
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -139,40 +202,87 @@ export function DanmakuSizeControl() {
     };
   }, [open]);
 
+  const commitDraft = () => {
+    if (draft === null) return;
+    const parsed = Number(draft);
+    if (Number.isFinite(parsed) && draft !== '') {
+      setDanmakuScale(parsed / 100);
+    }
+    setDraft(null);
+  };
+
+  const inputValue = draft ?? String(Math.round(danmakuScale * 100));
+
   return (
     <div ref={rootRef} {...stylex.props(styles.root)}>
       <button
         type="button"
-        aria-label="弹幕大小"
+        aria-label="弹幕设置"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         {...stylex.props(styles.trigger)}
       >
-        <TypeIcon />
+        <span aria-hidden="true" {...stylex.props(styles.glyph)}>
+          弹
+        </span>
       </button>
       {open && (
-        <div role="dialog" aria-label="弹幕大小" {...stylex.props(styles.panel)}>
-          <span {...stylex.props(styles.panelLabel)}>弹幕大小</span>
-          <div {...stylex.props(styles.stepper)}>
-            <button
-              type="button"
-              aria-label="缩小弹幕"
-              disabled={danmakuScale <= MIN_DANMAKU_SCALE}
-              onClick={() => setDanmakuScale(danmakuScale - DANMAKU_SCALE_STEP)}
-              {...stylex.props(styles.stepButton)}
-            >
-              <MinusIcon />
-            </button>
-            <span {...stylex.props(styles.value)}>{Math.round(danmakuScale * 100)}%</span>
-            <button
-              type="button"
-              aria-label="放大弹幕"
-              disabled={danmakuScale >= MAX_DANMAKU_SCALE}
-              onClick={() => setDanmakuScale(danmakuScale + DANMAKU_SCALE_STEP)}
-              {...stylex.props(styles.stepButton)}
-            >
-              <PlusIcon />
-            </button>
+        <div role="dialog" aria-label="弹幕设置" {...stylex.props(styles.panel)}>
+          <div {...stylex.props(styles.row)}>
+            <span {...stylex.props(styles.rowLabel)}>弹幕</span>
+            <DanmakuSwitch />
+          </div>
+          <div {...stylex.props(styles.divider)} />
+          <div {...stylex.props(styles.row)}>
+            <span {...stylex.props(styles.rowLabel)}>字号</span>
+            <div {...stylex.props(styles.sizeControl)}>
+              <button
+                type="button"
+                aria-label="缩小弹幕"
+                disabled={danmakuScale <= MIN_DANMAKU_SCALE}
+                onClick={() => {
+                  setDraft(null);
+                  setDanmakuScale(danmakuScale - DANMAKU_SCALE_STEP);
+                }}
+                {...stylex.props(styles.stepButton)}
+              >
+                <MinusIcon />
+              </button>
+              <div {...stylex.props(styles.inputWrap)}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="弹幕字号百分比"
+                  value={inputValue}
+                  onChange={(event) => {
+                    // Keep digits only so the commit parse stays clean.
+                    setDraft(event.target.value.replace(/[^\d]/g, '').slice(0, 3));
+                  }}
+                  onBlur={commitDraft}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.currentTarget.blur();
+                    }
+                  }}
+                  {...stylex.props(styles.input)}
+                />
+                <span aria-hidden="true" {...stylex.props(styles.percent)}>
+                  %
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label="放大弹幕"
+                disabled={danmakuScale >= MAX_DANMAKU_SCALE}
+                onClick={() => {
+                  setDraft(null);
+                  setDanmakuScale(danmakuScale + DANMAKU_SCALE_STEP);
+                }}
+                {...stylex.props(styles.stepButton)}
+              >
+                <PlusIcon />
+              </button>
+            </div>
           </div>
         </div>
       )}

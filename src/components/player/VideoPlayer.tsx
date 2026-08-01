@@ -233,13 +233,19 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
     wrapper.appendChild(layer);
     layerRef.current = layer;
 
-    // Host for the danmaku size control, appended to the plyr control bar so
+    // Host for the danmaku control, inserted into the plyr control bar so
     // it behaves like a native control (auto-hide, fullscreen).
     const controlsBar = container.querySelector<HTMLElement>('.plyr__controls');
     if (controlsBar) {
       const mount = document.createElement('div');
       mount.className = 'plyr__controls__item';
-      controlsBar.appendChild(mount);
+      // Insert before the volume cluster so the danmaku control sits to the
+      // left of the mute/volume buttons. plyr wraps mute + slider in a
+      // .plyr__volume container, so anchor on that container (a direct child
+      // of the bar) — insertBefore requires a direct-child reference node.
+      const muteButton = controlsBar.querySelector('[data-plyr="mute"]');
+      const volumeAnchor = muteButton?.closest('.plyr__controls > *') ?? null;
+      controlsBar.insertBefore(mount, volumeAnchor);
       setSizeMount(mount);
     }
 
@@ -382,10 +388,7 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
     <div {...stylex.props(styles.wrap)}>
       <div ref={rootRef} {...stylex.props(styles.stage)}>
         <video ref={videoRef} playsInline preload="auto" {...stylex.props(styles.video)} />
-        {sizeMount &&
-          danmaku.status === 'ready' &&
-          danmaku.comments.length > 0 &&
-          createPortal(<DanmakuSizeControl />, sizeMount)}
+        {sizeMount && createPortal(<DanmakuSizeControl />, sizeMount)}
         {busy && (
           <div {...stylex.props(styles.spinnerWrap)}>
             <div {...stylex.props(styles.spinner)} />

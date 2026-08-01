@@ -48,7 +48,7 @@ export type Theme = 'dark' | 'light';
 /** Persisted theme preference (falls back to system preference on first visit). */
 export const THEME_STORAGE_KEY = 'nana7mi-theme';
 
-export const MIN_DANMAKU_SCALE = 0.7;
+export const MIN_DANMAKU_SCALE = 0.3;
 export const MAX_DANMAKU_SCALE = 1.5;
 export const DANMAKU_SCALE_STEP = 0.1;
 export const DANMAKU_SCALE_STORAGE_KEY = 'nana7mi-danmaku-scale';

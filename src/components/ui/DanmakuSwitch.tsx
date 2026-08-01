@@ -1,36 +1,25 @@
 import { Switch } from '@base-ui/react/switch';
 import * as stylex from '@stylexjs/stylex';
 import { useAppStore } from '../../store/appStore';
-import { colors } from '../../styles/tokens/colors.stylex';
 
 const styles = stylex.create({
-  label: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    cursor: 'pointer',
-    userSelect: 'none',
-  },
-  text: {
-    fontSize: 13,
-    color: colors.textSecondary,
-  },
   root: {
     position: 'relative',
     display: 'flex',
-    width: 38,
-    height: 22,
+    width: 34,
+    height: 20,
     paddingTop: 2,
     paddingBottom: 2,
     paddingLeft: 2,
     paddingRight: 2,
     borderRadius: 999,
+    cursor: 'pointer',
     transitionProperty: 'background-color',
     transitionDuration: '160ms',
   },
   thumb: {
-    width: 18,
-    height: 18,
+    width: 16,
+    height: 16,
     borderRadius: 999,
     backgroundColor: '#ffffff',
     boxShadow: '0 1px 4px rgba(0, 0, 0, 0.35)',
@@ -40,7 +29,10 @@ const styles = stylex.create({
   },
 });
 
-/** Danmaku on/off switch, persisted to localStorage (nana7mi-show-danmaku). */
+/**
+ * Compact danmaku on/off switch. Persisted to localStorage
+ * (nana7mi-show-danmaku); rendered inside the player control popover.
+ */
 export function DanmakuSwitch() {
   const showDanmaku = useAppStore((state) => state.showDanmaku);
   const setShowDanmaku = useAppStore((state) => state.setShowDanmaku);
@@ -48,25 +40,23 @@ export function DanmakuSwitch() {
   const thumbClass = stylex.props(styles.thumb).className;
 
   return (
-    <label {...stylex.props(styles.label)}>
-      <span {...stylex.props(styles.text)}>弹幕</span>
-      <Switch.Root
-        checked={showDanmaku}
-        onCheckedChange={(checked) => setShowDanmaku(checked)}
-        className={rootClass}
+    <Switch.Root
+      checked={showDanmaku}
+      onCheckedChange={(checked) => setShowDanmaku(checked)}
+      aria-label="弹幕开关"
+      className={rootClass}
+      style={(state) => ({
+        backgroundColor: state.checked
+          ? 'rgba(255, 111, 165, 0.9)'
+          : 'rgba(255, 255, 255, 0.24)',
+      })}
+    >
+      <Switch.Thumb
+        className={thumbClass}
         style={(state) => ({
-          backgroundColor: state.checked
-            ? 'rgba(255, 111, 165, 0.9)'
-            : colors.borderStrong,
+          transform: state.checked ? 'translateX(14px)' : 'translateX(0)',
         })}
-      >
-        <Switch.Thumb
-          className={thumbClass}
-          style={(state) => ({
-            transform: state.checked ? 'translateX(16px)' : 'translateX(0)',
-          })}
-        />
-      </Switch.Root>
-    </label>
+      />
+    </Switch.Root>
   );
 }

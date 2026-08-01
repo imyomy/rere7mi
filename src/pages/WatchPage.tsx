@@ -2,7 +2,6 @@ import { Tooltip } from '@base-ui/react/tooltip';
 import * as stylex from '@stylexjs/stylex';
 import { AppHeader } from '../components/AppHeader';
 import { VideoPlayer } from '../components/player/VideoPlayer';
-import { DanmakuSwitch } from '../components/ui/DanmakuSwitch';
 import { GlassButton } from '../components/ui/GlassButton';
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, RefreshIcon } from '../components/ui/icons';
 import { useRecordDanmaku } from '../hooks/useRecordDanmaku';
@@ -281,7 +280,7 @@ export default function WatchPage({ record }: WatchPageProps) {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <AppHeader right={<DanmakuSwitch />} />
+      <AppHeader />
       <main {...stylex.props(styles.main)}>
         <div {...stylex.props(styles.toolbar)}>
           <Tooltip.Root>
