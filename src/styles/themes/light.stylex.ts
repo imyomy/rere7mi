@@ -28,7 +28,7 @@ export const lightTheme = stylex.createTheme(colors, {
   success: '#16a34a',
   onAccent: '#ffffff',
   inputShadow:
-    '0 2px 8px rgba(20, 16, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.6)',
-  inputShadowHover:
     '0 4px 14px rgba(20, 16, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7)',
+  inputShadowHover:
+    '0 6px 20px rgba(20, 16, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.8)',
 });

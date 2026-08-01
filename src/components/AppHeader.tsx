@@ -7,6 +7,7 @@ import { colors } from '../styles/tokens/colors.stylex';
 import { radius } from '../styles/tokens/radius.stylex';
 import { spacing } from '../styles/tokens/spacing.stylex';
 import { HistoryNavButton } from './HistoryNavButton';
+import { SyncNavButton } from './SyncNavButton';
 import { SearchIcon } from './ui/icons';
 import { ThemeToggle } from './ui/ThemeToggle';
 
@@ -203,6 +204,7 @@ export function AppHeader({ right }: AppHeaderProps) {
         <div {...stylex.props(styles.right)}>
           {right}
           <HistoryNavButton />
+          <SyncNavButton />
           <ThemeToggle />
         </div>
       </div>

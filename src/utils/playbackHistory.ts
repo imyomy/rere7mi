@@ -19,7 +19,8 @@ export const PROGRESS_SAVE_INTERVAL_MS = 5_000;
 
 const MAX_ENTRIES = 100;
 
-function readMap(): Record<string, PlaybackHistoryEntry> {
+/** Raw history map (path -> entry), used by the sync engine for bulk I/O. */
+export function readHistoryMap(): Record<string, PlaybackHistoryEntry> {
   try {
     const raw =
       typeof localStorage === 'undefined' ? null : localStorage.getItem(PLAYBACK_HISTORY_KEY);
@@ -39,14 +40,22 @@ function writeMap(map: Record<string, PlaybackHistoryEntry>): void {
   }
 }
 
+/** Replace the whole history map (e.g. applying a synced merge). */
+export function replaceHistoryMap(map: Record<string, PlaybackHistoryEntry>): void {
+  const entries = Object.values(map).sort((a, b) => b.updatedAt - a.updatedAt);
+  const trimmed: Record<string, PlaybackHistoryEntry> = {};
+  for (const entry of entries.slice(0, MAX_ENTRIES)) trimmed[entry.path] = entry;
+  writeMap(trimmed);
+}
+
 /** History entries, most recently played first. */
 export function getHistoryList(): PlaybackHistoryEntry[] {
-  return Object.values(readMap()).sort((a, b) => b.updatedAt - a.updatedAt);
+  return Object.values(readHistoryMap()).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 /** One record's history entry, or null when never played. */
 export function getHistoryEntry(path: string): PlaybackHistoryEntry | null {
-  return readMap()[path] ?? null;
+  return readHistoryMap()[path] ?? null;
 }
 
 /**
@@ -64,7 +73,7 @@ export function updateHistory(
     position?: number;
   },
 ): void {
-  const map = readMap();
+  const map = readHistoryMap();
   const prev = map[path] ?? {
     path,
     title: '',
@@ -84,7 +93,7 @@ export function updateHistory(
 }
 
 export function removeHistory(path: string): void {
-  const map = readMap();
+  const map = readHistoryMap();
   if (!(path in map)) return;
   delete map[path];
   writeMap(map);

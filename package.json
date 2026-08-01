@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p functions/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p functions/tsconfig.json && tsc --noEmit -p sync-worker/tsconfig.json",
     "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
     "pages:dev": "wrangler pages dev dist",
@@ -29,6 +29,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260801.1",
     "@stylexjs/unplugin": "^0.19.0",
+    "@types/node": "^26.1.2",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^5.2.0",

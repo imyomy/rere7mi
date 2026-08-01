@@ -54,7 +54,9 @@ export function WebFullscreenButton({ webFullscreen, onToggle }: WebFullscreenBu
         onClick={onToggle}
         {...stylex.props(styles.trigger)}
       >
-        <WebFullscreenIcon />
+        {/* Bigger than the default 16px icons so the two arrows read as a
+            full-size control next to plyr's 18px native icons. */}
+        <WebFullscreenIcon width={20} height={20} />
       </button>
     </div>
   );

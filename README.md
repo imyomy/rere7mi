@@ -11,6 +11,7 @@ B 站虚拟主播「七海Nana7mi」历史录播在线回放站。基于公开�
 - 主题：浅色/深色切换（顶栏按钮，`localStorage` key `nana7mi-theme`，首次访问跟随系统偏好），浅色主题通过 `stylex.createTheme` 覆盖颜色 token
 - 播放进度记忆：播放中每 5s（暂停/结束/离开时）写入 localStorage，再次打开时弹出「上次播放到 …」续播提示（继续 / 从头）
 - 播放历史：顶栏时钟按钮进入 `?view=history` 页面，列出最近 100 条播放记录（标题/日期/进度条/继续播放/删除/清空），数据本地持久化
+- 跨设备数据同步：8 位匿名同步码 + 自带同步服务端点（BYO Endpoint），同步播放历史、播放进度与设置（主题/弹幕开关与字号/播放速率/循环播放）；自动同步频率可在 30 秒～1 小时间配置，进入页面立即同步、隐藏/关闭页面时立即同步
 - 悬浮快捷操作（FAB）：展开式按钮，返回最上方 / 返回最下方
 - 现代化 UI：StyleX 原子 CSS + 克制的 frosted glass（`backdrop-filter`），base-ui 无样式组件（Select / Switch / Tooltip）
 
@@ -27,7 +28,8 @@ B 站虚拟主播「七海Nana7mi」历史录播在线回放站。基于公开�
 
 ```bash
 pnpm install
-pnpm dev        # http://localhost:5173（/api/manifest 由 Vite 代理到 storage.nana7mi.live）
+pnpm dev        # http://localhost:5173（/api/manifest 由 Vite 代理；/api/sync 由内存 mock 提供，
+                # 开两个标签页即可体验跨设备同步，重启 dev 后 mock 数据重置）
 ```
 
 构建与验证：
@@ -36,6 +38,13 @@ pnpm dev        # http://localhost:5173（/api/manifest 由 Vite 代理到 stora
 pnpm build                  # 类型检查 + 产物到 dist/
 pnpm pages:dev              # wrangler 本地模拟 Cloudflare Pages（含 Pages Function）
 pnpm pages:deploy           # 构建并部署到 Cloudflare Pages
+```
+
+验证同步 Function（本地 miniflare 内存 KV）：
+
+```bash
+pnpm build
+pnpm exec wrangler pages dev dist --kv SYNC_KV   # 模拟带 SYNC_KV 绑定的生产环境
 ```
 
 ## 部署到 Cloudflare Pages
@@ -50,6 +59,22 @@ pnpm pages:deploy           # 构建并部署到 Cloudflare Pages
 - 静态产物直接部署；`functions/api/manifest.ts` 会在同域代理清单 JSON（`storage.nana7mi.live` 未返回 CORS 头，浏览器跨域读不了），边缘缓存 5 分钟
 - 站点路由基于 URL query（与上游一致），不依赖路径路由；CF Pages 对无 `404.html` 的项目默认启用 SPA 回退，任意路径都会返回 `index.html`
 - 播放/弹幕请求带 `Access-Control-Allow-Origin: *`，可跨域直连 CDN
+
+## 跨设备数据同步（自带同步服务）
+
+主站默认**不**配置任何云端存储（`functions/api/sync.ts` 在未绑定 KV 时返回 501）
+
+使用方法：
+
+1. 点顶栏「数据同步」按钮，打开同步设置
+2. 生成同步码（或输入另一台设备的同步码）绑定设备
+3. 可自定义「自动同步频率」（30 秒～1 小时，默认 1 分钟）；进入页面立即同步一次，页面隐藏/关闭时再同步一次
+
+工作原理：
+
+- 同步码（8 位，不含易混淆字符 `0/O/1/I/L`）即访问凭证，作为云端 KV 的 key `sync:<code>`；知道同步码即可读写对应数据，请勿泄露
+- 历史条目按 `updatedAt` 逐条合并（首次绑定为并集，不丢数据；之后支持删除传播）；设置按最后修改方整体生效
+- 同步服务地址可填写为任意兼容端点（默认使用本站 `/api/sync`）；数据跨域读写，Function 带 `Access-Control-Allow-Origin: *` 与 OPTIONS 预检支持
 
 ## 架构与关键点
 

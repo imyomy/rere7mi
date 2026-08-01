@@ -1,14 +1,17 @@
+import { useMemo } from 'react';
 import * as stylex from '@stylexjs/stylex';
+import { applyFiltersToParams } from '../hooks/useFilterUrlSync';
 import { navigateTo } from '../hooks/useUrlState';
 import { colors } from '../styles/tokens/colors.stylex';
 import { radius } from '../styles/tokens/radius.stylex';
 import { spacing } from '../styles/tokens/spacing.stylex';
 import { typography } from '../styles/tokens/typography.stylex';
-import type { ManifestFile } from '../types';
+import type { Filters, ManifestFile } from '../types';
 import { formatDate, formatSize, formatTime } from '../utils/format';
 
 interface RecordCardProps {
   record: ManifestFile;
+  filters: Filters;
 }
 
 const styles = stylex.create({
@@ -89,8 +92,15 @@ const styles = stylex.create({
   },
 });
 
-export function RecordCard({ record }: RecordCardProps) {
-  const href = `/?record=${encodeURIComponent(record.relative_path)}`;
+export function RecordCard({ record, filters }: RecordCardProps) {
+  // Carry the current list context (search/page/sort) in the deep link so the
+  // watch page's back button can return to the same filtered page.
+  const href = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set('record', record.relative_path);
+    applyFiltersToParams(params, filters);
+    return `/?${params.toString()}`;
+  }, [record, filters]);
   const titleClass = stylex.props(styles.title).className;
   return (
     <a

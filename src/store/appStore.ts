@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { fetchManifest } from '../api/client';
+import { readSyncCode, readSyncEndpoint, readSyncIntervalSeconds } from '../utils/sync';
 import {
   DANMAKU_SCALE_STORAGE_KEY,
   DANMAKU_STORAGE_KEY,
@@ -16,6 +17,9 @@ import {
 } from '../types';
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+/** Sync engine state surfaced to the UI (see src/hooks/useSyncEngine.ts). */
+export type SyncStatus = 'off' | 'idle' | 'syncing' | 'error' | 'unavailable';
 
 export const DEFAULT_FILTERS: Filters = {
   search: '',
@@ -36,6 +40,15 @@ interface AppState {
   danmakuScale: number;
   playbackRate: PlaybackRate;
   loopPlayback: boolean;
+  syncStatus: SyncStatus;
+  syncCode: string;
+  syncEndpoint: string;
+  /** Auto-sync interval in seconds (see SYNC_INTERVAL_OPTIONS). */
+  syncInterval: number;
+  syncLastSyncedAt: number;
+  syncError: string | null;
+  /** Bumped when a synced merge lands, so history views refresh. */
+  syncHistoryRev: number;
   loadManifest: (force?: boolean) => Promise<void>;
   setFilters: (partial: Partial<Filters>) => void;
   setShowDanmaku: (show: boolean) => void;
@@ -43,6 +56,20 @@ interface AppState {
   setDanmakuScale: (scale: number) => void;
   setPlaybackRate: (rate: PlaybackRate) => void;
   setLoopPlayback: (loop: boolean) => void;
+  setSyncState: (
+    partial: Partial<
+      Pick<
+        AppState,
+        | 'syncStatus'
+        | 'syncCode'
+        | 'syncEndpoint'
+        | 'syncInterval'
+        | 'syncLastSyncedAt'
+        | 'syncError'
+        | 'syncHistoryRev'
+      >
+    >,
+  ) => void;
 }
 
 function filtersEqual(a: Filters, b: Filters): boolean {
@@ -108,6 +135,13 @@ export const useAppStore = create<AppState>()((set, get) => ({
   danmakuScale: initialDanmakuScale(),
   playbackRate: initialPlaybackRate(),
   loopPlayback: initialLoopPlayback(),
+  syncStatus: 'off',
+  syncCode: readSyncCode(),
+  syncEndpoint: readSyncEndpoint(),
+  syncInterval: readSyncIntervalSeconds(),
+  syncLastSyncedAt: 0,
+  syncError: null,
+  syncHistoryRev: 0,
   loadManifest: async (force = false) => {
     const { status } = get();
     if (!force && (status === 'loading' || status === 'ready')) return;
@@ -170,4 +204,5 @@ export const useAppStore = create<AppState>()((set, get) => ({
     }
     set({ loopPlayback: loop });
   },
+  setSyncState: (partial) => set(partial),
 }));

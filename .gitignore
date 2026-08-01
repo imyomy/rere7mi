@@ -4,3 +4,11 @@ dist/
 .dev.vars
 *.local
 *.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+wrangler.sync.toml
+sync-service/
+sync-worker/wrangler.toml

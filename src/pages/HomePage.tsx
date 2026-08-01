@@ -110,10 +110,13 @@ export default function HomePage() {
   const totalPages = Math.max(1, Math.ceil(records.length / PAGE_SIZE));
   const page = Math.min(filters.page, totalPages);
 
-  // Keep the URL page in range after filtering/sorting shrinks the result set.
+  // Keep the URL page in range after filtering/sorting shrinks the result
+  // set. Only clamp once the manifest is loaded: while loading, records is
+  // empty so totalPages is 1, and clamping early would wipe ?page= from a
+  // freshly-opened deep link.
   useEffect(() => {
-    if (filters.page > totalPages) setFilters({ page: totalPages });
-  }, [filters.page, totalPages, setFilters]);
+    if (status === 'ready' && filters.page > totalPages) setFilters({ page: totalPages });
+  }, [filters.page, totalPages, status, setFilters]);
 
   const pageRecords = records.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -166,7 +169,7 @@ export default function HomePage() {
           <>
             <div {...stylex.props(styles.grid)}>
               {pageRecords.map((record) => (
-                <RecordCard key={record.relative_path} record={record} />
+                <RecordCard key={record.relative_path} record={record} filters={filters} />
               ))}
             </div>
             <Pagination

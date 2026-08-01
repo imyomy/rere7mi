@@ -4,9 +4,10 @@ import { AppHeader } from '../components/AppHeader';
 import { VideoPlayer } from '../components/player/VideoPlayer';
 import { GlassButton } from '../components/ui/GlassButton';
 import { ArrowLeftIcon, ChevronLeftIcon, ChevronRightIcon, RefreshIcon } from '../components/ui/icons';
+import { applyFiltersToParams } from '../hooks/useFilterUrlSync';
 import { useRecordDanmaku } from '../hooks/useRecordDanmaku';
 import { useSortedRecords } from '../hooks/useRecords';
-import { navigateTo } from '../hooks/useUrlState';
+import { navigateTo, useUrlParams } from '../hooks/useUrlState';
 import { useAppStore } from '../store/appStore';
 import { colors } from '../styles/tokens/colors.stylex';
 import { radius } from '../styles/tokens/radius.stylex';
@@ -211,7 +212,12 @@ const styles = stylex.create({
 });
 
 function goToRecord(record: ManifestFile): void {
-  navigateTo(`/?record=${encodeURIComponent(record.relative_path)}`);
+  // Keep the list context (search/page/sort) in every record link so the
+  // back button and deep links return to the same filtered page.
+  const params = new URLSearchParams();
+  params.set('record', record.relative_path);
+  applyFiltersToParams(params, useAppStore.getState().filters);
+  navigateTo(`/?${params.toString()}`);
 }
 
 export default function WatchPage({ record }: WatchPageProps) {
@@ -220,6 +226,14 @@ export default function WatchPage({ record }: WatchPageProps) {
   const loadManifest = useAppStore((state) => state.loadManifest);
   const sortedAll = useSortedRecords();
   const danmaku = useRecordDanmaku(record);
+  const urlParams = useUrlParams();
+
+  // Back to the list: current URL minus the record param (keeps ?page= and
+  // any other list filters that the deep link carried).
+  const listParams = new URLSearchParams(urlParams);
+  listParams.delete('record');
+  const listQuery = listParams.toString();
+  const listHref = listQuery ? `/?${listQuery}` : '/';
 
   const current = manifest?.files.find((file) => file.relative_path === record) ?? null;
   const index = sortedAll.findIndex((file) => file.relative_path === record);
@@ -268,7 +282,7 @@ export default function WatchPage({ record }: WatchPageProps) {
           <div {...stylex.props(styles.panel)}>
             <p {...stylex.props(styles.panelTitle)}>未找到该录播</p>
             <p {...stylex.props(styles.panelText)}>{record}</p>
-            <GlassButton variant="accent" onClick={() => navigateTo('/')}>
+            <GlassButton variant="accent" onClick={() => navigateTo(listHref)}>
               <ArrowLeftIcon />
               返回列表
             </GlassButton>
@@ -287,7 +301,7 @@ export default function WatchPage({ record }: WatchPageProps) {
             <Tooltip.Trigger
               className={backButtonClass}
               aria-label="返回列表"
-              onClick={() => navigateTo('/')}
+              onClick={() => navigateTo(listHref)}
             >
               <ArrowLeftIcon />
             </Tooltip.Trigger>

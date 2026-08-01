@@ -4,6 +4,7 @@ import { Fab } from './components/Fab';
 import { GlobalBackground } from './components/GlobalBackground';
 import { ArrowToBottomIcon, ArrowToTopIcon } from './components/ui/icons';
 import { useFilterUrlSync } from './hooks/useFilterUrlSync';
+import { useSyncEngine } from './hooks/useSyncEngine';
 import { useUrlParams } from './hooks/useUrlState';
 import HistoryPage from './pages/HistoryPage';
 import HomePage from './pages/HomePage';
@@ -30,6 +31,7 @@ const THEME_COLOR: Record<Theme, string> = {
 
 export default function App() {
   useFilterUrlSync();
+  useSyncEngine();
   const params = useUrlParams();
   const record = params.get('record');
   const loadManifest = useAppStore((state) => state.loadManifest);

@@ -1,0 +1,11 @@
+# Template for the self-hosted sync Worker.
+# Copy this file to wrangler.toml, replace the KV namespace id with your own
+# (Workers & Pages -> KV -> create namespace), then run `wrangler deploy`.
+# wrangler.toml is gitignored, so your real KV id never enters the repo.
+name = "nana7mi-sync"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+
+[[kv_namespaces]]
+binding = "SYNC_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

@@ -224,10 +224,10 @@ export function SettingsIcon(props: IconProps) {
 export function WebFullscreenIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M11 12H4" />
-      <path d="m6 9-3 3 3 3" />
-      <path d="M13 12h7" />
-      <path d="m18 9 3 3-3 3" />
+      <path d="M11 12H3" />
+      <path d="m7 8-4 4 4 4" />
+      <path d="M13 12h9" />
+      <path d="m17 8 4 4-4 4" />
     </Icon>
   );
 }
@@ -238,6 +238,17 @@ export function ClockIcon(props: IconProps) {
     <Icon {...props}>
       <circle cx="12" cy="12" r="9" />
       <polyline points="12 7 12 12 15.5 14" />
+    </Icon>
+  );
+}
+
+/** Cloud with up/down arrows — cross-device data sync (BYO endpoint). */
+export function SyncIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3.5a5.5 5.5 0 0 1 5.3 4.1 4 4 0 0 1-.6 7.9H7.3a4.4 4.4 0 0 1-.8-8.7A5.5 5.5 0 0 1 12 3.5Z" />
+      <path d="m9 14 3-3 3 3" />
+      <path d="m9 18 3 3 3-3" />
     </Icon>
   );
 }

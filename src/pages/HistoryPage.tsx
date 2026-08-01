@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { AppHeader } from '../components/AppHeader';
 import { GlassButton } from '../components/ui/GlassButton';
-import { ClockIcon } from '../components/ui/icons';
+import { SelectField } from '../components/ui/SelectField';
+import { ClockIcon, SearchIcon } from '../components/ui/icons';
 import { navigateTo } from '../hooks/useUrlState';
+import { useAppStore } from '../store/appStore';
 import { colors } from '../styles/tokens/colors.stylex';
 import { radius } from '../styles/tokens/radius.stylex';
 import { spacing } from '../styles/tokens/spacing.stylex';
@@ -43,6 +45,11 @@ const styles = stylex.create({
     justifyContent: 'space-between',
     gap: spacing.md,
   },
+  toolbarRight: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
   title: {
     display: 'flex',
     alignItems: 'center',
@@ -50,6 +57,38 @@ const styles = stylex.create({
     fontSize: typography.lg,
     fontWeight: 700,
     margin: 0,
+  },
+  searchWrap: {
+    position: 'relative',
+    maxWidth: 420,
+  },
+  searchIcon: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -8,
+    left: 11,
+    color: colors.textMuted,
+    pointerEvents: 'none',
+  },
+  searchInput: {
+    width: '100%',
+    height: 38,
+    paddingLeft: 34,
+    paddingRight: 12,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    color: colors.text,
+    fontSize: 13,
+    fontFamily: 'inherit',
+    outlineStyle: 'none',
+    transitionProperty: 'border-color',
+    transitionDuration: '150ms',
+    ':focus-visible': {
+      borderColor: colors.accent,
+    },
   },
   list: {
     display: 'flex',
@@ -202,6 +241,28 @@ function progressOf(entry: PlaybackHistoryEntry): number {
 
 export default function HistoryPage() {
   const [entries, setEntries] = useState<PlaybackHistoryEntry[]>(() => getHistoryList());
+  const [keyword, setKeyword] = useState('');
+  const [sortMode, setSortMode] = useState<'recent' | 'oldest' | 'title'>('recent');
+  const historyRev = useAppStore((state) => state.syncHistoryRev);
+
+  // Refresh after a synced merge lands.
+  useEffect(() => {
+    setEntries(getHistoryList());
+  }, [historyRev]);
+
+  const filtered = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    const list = kw
+      ? entries.filter(
+          (entry) =>
+            entry.title.toLowerCase().includes(kw) || entry.path.toLowerCase().includes(kw),
+        )
+      : entries;
+    const sorted = [...list];
+    if (sortMode === 'oldest') sorted.sort((a, b) => a.updatedAt - b.updatedAt);
+    else if (sortMode === 'title') sorted.sort((a, b) => a.title.localeCompare(b.title));
+    return sorted;
+  }, [entries, keyword, sortMode]);
 
   const openRecord = (path: string) => navigateTo(`/?record=${encodeURIComponent(path)}`);
 
@@ -219,18 +280,43 @@ export default function HistoryPage() {
             <ClockIcon />
             播放历史
           </h1>
-          {entries.length > 0 && (
-            <GlassButton
-              variant="accent"
-              onClick={() => {
-                clearHistory();
-                setEntries([]);
-              }}
-            >
-              清空历史
-            </GlassButton>
-          )}
+          <div {...stylex.props(styles.toolbarRight)}>
+            <SelectField
+              value={sortMode}
+              onValueChange={(value) => setSortMode(value)}
+              options={[
+                { value: 'recent', label: '最近播放' },
+                { value: 'oldest', label: '最早播放' },
+                { value: 'title', label: '标题排序' },
+              ]}
+            />
+            {entries.length > 0 && (
+              <GlassButton
+                variant="accent"
+                onClick={() => {
+                  clearHistory();
+                  setEntries([]);
+                }}
+              >
+                清空历史
+              </GlassButton>
+            )}
+          </div>
         </div>
+
+        {entries.length > 0 && (
+          <div {...stylex.props(styles.searchWrap)}>
+            <SearchIcon {...stylex.props(styles.searchIcon)} />
+            <input
+              type="search"
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+              placeholder="搜索标题或文件名"
+              aria-label="搜索播放历史"
+              {...stylex.props(styles.searchInput)}
+            />
+          </div>
+        )}
 
         {entries.length === 0 ? (
           <div {...stylex.props(styles.panel)}>
@@ -240,9 +326,17 @@ export default function HistoryPage() {
               去逛逛
             </GlassButton>
           </div>
+        ) : filtered.length === 0 ? (
+          <div {...stylex.props(styles.panel)}>
+            <p {...stylex.props(styles.panelTitle)}>没有匹配的历史</p>
+            <p {...stylex.props(styles.panelText)}>换个关键词试试</p>
+            <GlassButton variant="accent" onClick={() => setKeyword('')}>
+              清空搜索
+            </GlassButton>
+          </div>
         ) : (
           <div {...stylex.props(styles.list)}>
-            {entries.map((entry) => (
+            {filtered.map((entry) => (
               <div
                 key={entry.path}
                 role="button"

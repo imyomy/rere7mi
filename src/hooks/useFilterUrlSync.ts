@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useAppStore } from '../store/appStore';
-import type { SortBy } from '../types';
+import type { Filters, SortBy } from '../types';
 import { getUrlParams, setUrlParams, useUrlParams } from './useUrlState';
 
 const FILTER_KEYS = ['search', 'startDate', 'endDate', 'sortBy', 'sortOrder', 'page'] as const;
@@ -13,6 +13,22 @@ function isSortBy(value: string | null): value is SortBy {
 function readPage(value: string | null): number {
   const page = Number(value);
   return Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;
+}
+
+/**
+ * Serialize non-default filters onto an existing URLSearchParams (stale
+ * filter keys are removed first). Shared by the store->URL effect and the
+ * record links so navigating to the watch page keeps the list context
+ * (search/page/sort) for the back button and deep links.
+ */
+export function applyFiltersToParams(params: URLSearchParams, filters: Filters): void {
+  for (const key of FILTER_KEYS) params.delete(key);
+  if (filters.search) params.set('search', filters.search);
+  if (filters.startDate) params.set('startDate', filters.startDate);
+  if (filters.endDate) params.set('endDate', filters.endDate);
+  if (filters.sortBy !== 'date') params.set('sortBy', filters.sortBy);
+  if (filters.sortOrder !== 'desc') params.set('sortOrder', filters.sortOrder);
+  if (filters.page > 1) params.set('page', String(filters.page));
 }
 
 /**
@@ -47,13 +63,7 @@ export function useFilterUrlSync(): void {
     // would ping-pong with the URL -> store effect forever.
     const liveFilters = useAppStore.getState().filters;
     const next = new URLSearchParams(getUrlParams());
-    for (const key of FILTER_KEYS) next.delete(key);
-    if (liveFilters.search) next.set('search', liveFilters.search);
-    if (liveFilters.startDate) next.set('startDate', liveFilters.startDate);
-    if (liveFilters.endDate) next.set('endDate', liveFilters.endDate);
-    if (liveFilters.sortBy !== 'date') next.set('sortBy', liveFilters.sortBy);
-    if (liveFilters.sortOrder !== 'desc') next.set('sortOrder', liveFilters.sortOrder);
-    if (liveFilters.page > 1) next.set('page', String(liveFilters.page));
+    applyFiltersToParams(next, liveFilters);
 
     const current = getUrlParams();
     if (current.toString() !== next.toString()) setUrlParams(next, 'replace');
