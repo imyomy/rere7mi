@@ -263,6 +263,9 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
   const reloadPositionRef = useRef<number | null>(null);
   // Only auto-reload once per record page, so a persistent stall doesn't loop.
   const autoReloadedRef = useRef(false);
+  // Native PiP shows only the video frame and blanks the in-page stage;
+  // the danmaku layer is hidden while PiP is active and restored on exit.
+  const pipActiveRef = useRef(false);
   const bufferingTimerRef = useRef<number | null>(null);
   const hadPlaybackRef = useRef(false);
   // Saved playback position offered for resume ("上次播放到 …"). Null hides
@@ -395,6 +398,7 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
           'duration',
           'mute',
           'volume',
+          'pip',
           'fullscreen',
         ],
         seekTime: 10,
@@ -413,6 +417,7 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
           volume: '音量',
           mute: '静音',
           unmute: '取消静音',
+          pip: '小窗播放',
           enterFullscreen: '进入全屏',
           exitFullscreen: '退出全屏',
         },
@@ -662,9 +667,29 @@ export function VideoPlayer({ record, danmaku }: VideoPlayerProps) {
   useEffect(() => {
     const instance = danmakuRef.current;
     if (!instance) return;
-    if (showDanmaku) instance.show();
+    if (showDanmaku && !pipActiveRef.current) instance.show();
     else instance.hide();
   }, [showDanmaku]);
+
+  // Hide the danmaku layer while the video is in native picture-in-picture.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onEnter = () => {
+      pipActiveRef.current = true;
+      danmakuRef.current?.hide();
+    };
+    const onLeave = () => {
+      pipActiveRef.current = false;
+      if (useAppStore.getState().showDanmaku) danmakuRef.current?.show();
+    };
+    video.addEventListener('enterpictureinpicture', onEnter);
+    video.addEventListener('leavepictureinpicture', onLeave);
+    return () => {
+      video.removeEventListener('enterpictureinpicture', onEnter);
+      video.removeEventListener('leavepictureinpicture', onLeave);
+    };
+  }, []);
 
   const busy = phase === 'connecting' || phase === 'buffering';
   const statusText =

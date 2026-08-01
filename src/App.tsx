@@ -59,26 +59,29 @@ export default function App() {
   return (
     <div {...stylex.props(styles.app)}>
       <GlobalBackground />
-      <Fab
-        actions={[
-          {
-            key: 'top',
-            label: '返回最上方',
-            icon: <ArrowToTopIcon />,
-            onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
-          },
-          {
-            key: 'bottom',
-            label: '返回最下方',
-            icon: <ArrowToBottomIcon />,
-            onClick: () =>
-              window.scrollTo({
-                top: document.documentElement.scrollHeight,
-                behavior: 'smooth',
-              }),
-          },
-        ]}
-      />
+      {/* FAB only makes sense on the record list; hide it on the playback page. */}
+      {!record && (
+        <Fab
+          actions={[
+            {
+              key: 'top',
+              label: '返回最上方',
+              icon: <ArrowToTopIcon />,
+              onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }),
+            },
+            {
+              key: 'bottom',
+              label: '返回最下方',
+              icon: <ArrowToBottomIcon />,
+              onClick: () =>
+                window.scrollTo({
+                  top: document.documentElement.scrollHeight,
+                  behavior: 'smooth',
+                }),
+            },
+          ]}
+        />
+      )}
       {record ? (
         <WatchPage key={record} record={record} />
       ) : params.get('view') === 'history' ? (
