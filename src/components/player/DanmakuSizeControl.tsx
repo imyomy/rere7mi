@@ -17,6 +17,7 @@ const styles = stylex.create({
     display: 'inline-flex',
     alignItems: 'center',
     gap: 4,
+    marginLeft: 'auto',
   },
   stepButton: {
     display: 'inline-flex',

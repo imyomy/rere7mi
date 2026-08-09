@@ -9,12 +9,14 @@ import {
 import {
   MediaPlayer,
   MediaProvider,
+  PIPButton,
   type MediaPlayerInstance,
   type MediaProviderAdapter,
   type PlayerSrc,
   isVideoProvider,
   useMediaState,
 } from '@vidstack/react';
+import { PictureInPictureExitIcon, PictureInPictureIcon } from '@vidstack/react/icons';
 import '@vidstack/react/player/styles/base.css';
 import '@vidstack/react/player/styles/default/theme.css';
 import '@vidstack/react/player/styles/default/layouts/video.css';
@@ -238,6 +240,20 @@ function ReloadButton({ onReload }: { onReload: () => void }) {
     >
       <RefreshIcon />
     </button>
+  );
+}
+
+function MobilePIPButton() {
+  const pipActive = useMediaState('pictureInPicture');
+
+  return (
+    <PIPButton
+      className="vds-pip-button vds-button"
+      aria-label={pipActive ? '退出小窗播放' : '小窗播放'}
+      title={pipActive ? '退出小窗播放' : '小窗播放'}
+    >
+      {pipActive ? <PictureInPictureExitIcon className="vds-icon" /> : <PictureInPictureIcon className="vds-icon" />}
+    </PIPButton>
   );
 }
 
@@ -548,6 +564,7 @@ export function VidstackVideoPlayer({ record, danmaku }: VidstackVideoPlayerProp
         preload="auto"
         autoPlay
         playsInline
+        fullscreenOrientation="landscape"
         playbackRate={playbackRate}
         loop={loopPlayback}
         onProviderSetup={handleProviderSetup}
@@ -594,6 +611,9 @@ export function VidstackVideoPlayer({ record, danmaku }: VidstackVideoPlayerProp
           seekStep={10}
           translations={translations}
           slots={{
+            smallLayout: {
+              pipButton: <MobilePIPButton />,
+            },
             afterPipButton: (
               <ReloadButton onReload={reloadStream} />
             ),
