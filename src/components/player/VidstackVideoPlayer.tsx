@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import {
   DefaultMenuCheckbox,
+  DefaultMenuItem,
   DefaultVideoLayout,
   defaultLayoutIcons,
 } from '@vidstack/react/player/layouts/default';
@@ -594,17 +595,19 @@ export function VidstackVideoPlayer({ record, danmaku }: VidstackVideoPlayerProp
           translations={translations}
           slots={{
             afterPipButton: (
-              <>
-                <DanmakuSizeControl />
-                <ReloadButton onReload={reloadStream} />
-              </>
+              <ReloadButton onReload={reloadStream} />
             ),
             settingsMenuItemsEnd: (
-              <DefaultMenuCheckbox
-                label="循环播放"
-                checked={loopPlayback}
-                onChange={setLoopPlayback}
-              />
+              <>
+                <DanmakuSizeControl />
+                <DefaultMenuItem label="循环播放">
+                  <DefaultMenuCheckbox
+                    label="循环播放"
+                    checked={loopPlayback}
+                    onChange={setLoopPlayback}
+                  />
+                </DefaultMenuItem>
+              </>
             ),
           }}
         />

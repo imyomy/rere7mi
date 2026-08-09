@@ -1,57 +1,18 @@
 import { useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
+import {
+  DefaultMenuButton,
+  DefaultMenuCheckbox,
+  DefaultMenuItem,
+} from '@vidstack/react/player/layouts/default';
 import { Menu } from '@vidstack/react';
 import { CommentIcon } from '@vidstack/react/icons';
 import { useAppStore } from '../../store/appStore';
 import { radius } from '../../styles/tokens/radius.stylex';
 import { DANMAKU_SCALE_STEP, MAX_DANMAKU_SCALE, MIN_DANMAKU_SCALE } from '../../types';
-import { ToggleSwitch } from '../ui/ToggleSwitch';
 import { MinusIcon, PlusIcon } from '../ui/icons';
 
 const styles = stylex.create({
-  root: {
-    display: 'inline-flex',
-    alignItems: 'center',
-  },
-  trigger: {
-    width: 34,
-    height: 34,
-    color: '#f4f3fb',
-  },
-  content: {
-    width: 232,
-    paddingTop: 8,
-    paddingBottom: 8,
-    paddingLeft: 6,
-    paddingRight: 6,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: 'rgba(255, 255, 255, 0.14)',
-    backgroundColor: 'rgba(20, 18, 31, 0.96)',
-    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.6)',
-    color: '#f4f3fb',
-  },
-  row: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-    minHeight: 38,
-    paddingTop: 6,
-    paddingBottom: 6,
-    paddingLeft: 8,
-    paddingRight: 8,
-    fontSize: 13,
-  },
-  divider: {
-    height: 1,
-    marginTop: 4,
-    marginBottom: 4,
-    marginLeft: 8,
-    marginRight: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-  },
   sizeControl: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -61,12 +22,12 @@ const styles = stylex.create({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: 26,
-    height: 26,
+    width: 28,
+    height: 28,
     borderStyle: 'none',
     borderRadius: radius.sm,
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    color: '#f4f3fb',
+    color: 'inherit',
     cursor: 'pointer',
     ':disabled': {
       cursor: 'not-allowed',
@@ -77,7 +38,7 @@ const styles = stylex.create({
     },
     ':focus-visible': {
       outline: '2px solid',
-      outlineColor: '#ff6fa5',
+      outlineColor: 'var(--media-focus-ring-color, #ff6fa5)',
       outlineOffset: 2,
     },
   },
@@ -93,7 +54,7 @@ const styles = stylex.create({
     borderStyle: 'none',
     outline: 'none',
     backgroundColor: 'transparent',
-    color: '#f4f3fb',
+    color: 'inherit',
     fontSize: 13,
     fontVariantNumeric: 'tabular-nums',
     textAlign: 'right',
@@ -101,7 +62,8 @@ const styles = stylex.create({
   percent: {
     marginLeft: 2,
     fontSize: 12,
-    color: 'rgba(244, 243, 251, 0.45)',
+    color: 'currentColor',
+    opacity: 0.55,
   },
 });
 
@@ -120,29 +82,17 @@ export function DanmakuSizeControl() {
   };
 
   return (
-    <Menu.Root>
-      <Menu.Button
-        aria-label="弹幕设置"
-        title="弹幕设置"
-        className={`vds-button ${stylex.props(styles.trigger).className}`}
-      >
-        <CommentIcon className="vds-icon" />
-      </Menu.Button>
-      <Menu.Content
-        placement="top end"
-        className={`vds-menu-items ${stylex.props(styles.content).className}`}
-      >
-        <div {...stylex.props(styles.row)}>
-          <span>弹幕</span>
-          <ToggleSwitch
+    <Menu.Root className="vds-danmaku-menu vds-menu">
+      <DefaultMenuButton label="弹幕" hint={showDanmaku ? '开启' : '关闭'} Icon={CommentIcon} />
+      <Menu.Items className="vds-menu-items">
+        <DefaultMenuItem label="显示弹幕">
+          <DefaultMenuCheckbox
+            label="显示弹幕"
             checked={showDanmaku}
-            onCheckedChange={setShowDanmaku}
-            ariaLabel="弹幕开关"
+            onChange={setShowDanmaku}
           />
-        </div>
-        <div {...stylex.props(styles.divider)} />
-        <div {...stylex.props(styles.row)}>
-          <span>字号</span>
+        </DefaultMenuItem>
+        <DefaultMenuItem label="字号">
           <div {...stylex.props(styles.sizeControl)}>
             <button
               type="button"
@@ -188,8 +138,8 @@ export function DanmakuSizeControl() {
               <PlusIcon />
             </button>
           </div>
-        </div>
-      </Menu.Content>
+        </DefaultMenuItem>
+      </Menu.Items>
     </Menu.Root>
   );
 }
