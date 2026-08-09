@@ -5,8 +5,8 @@ B 站虚拟主播「七海Nana7mi」历史录播在线回放站。基于公开�
 ## 功能
 
 - 录播清单浏览：顶栏搜索（标题/文件名）、日期范围、排序（日期/标题/大小）、升/降序、分页（每页 50 条）
-- 播放页：mpegts.js 转 FLV 为 MSE 播放，plyr 控件皮肤，CDN 容错（`cdn → cdn3 → cdn2`，20s 超时或加载失败自动切换）
-- 弹幕：解析 BililiveRecorder XML（普通弹幕 / SC / 礼物 / 上船），canvas 引擎渲染，开关与字号可调（持久化到 `localStorage`：`nana7mi-show-danmaku` / `nana7mi-danmaku-scale`），播放器控件栏：独立的「弹」按钮菜单（弹幕开关 + 自定义字号 30–150%）与设置（齿轮）二级菜单（播放速度 0.5×–2×、循环播放），设置持久化到 localStorage，随 plyr 控制栏显隐/全屏；另有网页全屏按钮（铺满视口，非原生全屏，Esc 退出）与原生画中画按钮（小窗播放，仅支持 `pictureInPictureEnabled` 的浏览器显示，PiP 激活期间自动隐藏页内弹幕层）
+- 播放页：Vidstack 控件与媒体状态管理，mpegts.js 转 FLV 为 MSE 播放，CDN 容错（`cdn3 → cdn → cdn2`，20s 超时或加载失败自动切换）
+- 弹幕：解析 BililiveRecorder XML（普通弹幕 / SC / 礼物 / 上船），canvas 引擎渲染，开关与字号可调（持久化到 `localStorage`：`nana7mi-show-danmaku` / `nana7mi-danmaku-scale`），播放器控件栏提供弹幕设置、播放速度、循环播放、原生全屏与画中画；PiP 激活期间自动隐藏页内弹幕层
 - 深链：`/?record=<URL 编码的 relative_path>` 直达播放页；筛选条件同步到 URL query，可分享/回退
 - 主题：浅色/深色切换（顶栏按钮，`localStorage` key `nana7mi-theme`，首次访问跟随系统偏好），浅色主题通过 `stylex.createTheme` 覆盖颜色 token
 - 播放进度记忆：播放中每 5s（暂停/结束/离开时）写入 localStorage，再次打开时弹出「上次播放到 …」续播提示（继续 / 从头）
@@ -21,7 +21,7 @@ B 站虚拟主播「七海Nana7mi」历史录播在线回放站。基于公开�
 - [StyleX](https://stylexjs.com)（`@stylexjs/stylex` + `@stylexjs/unplugin`，`useCSSLayers`）
 - [base-ui](https://base-ui.com)（`@base-ui/react`）
 - [zustand](https://github.com/pmndrs/zustand) 状态管理
-- [mpegts.js](https://github.com/xqq/mpegts.js)（FLV 解码）+ [plyr](https://github.com/sampotts/plyr)（播放器 UI）+ [danmaku](https://github.com/weizhenye/Danmaku)（弹幕）
+- [Vidstack](https://vidstack.io)（播放器 UI 与媒体状态）+ [mpegts.js](https://github.com/xqq/mpegts.js)（FLV 解码）+ [danmaku](https://github.com/weizhenye/Danmaku)（弹幕）
 - Cloudflare Pages（静态托管 + Pages Functions：`functions/api/manifest.ts` 清单代理、`functions/api/sync.ts` 同步代理）
 
 ## 本地开发

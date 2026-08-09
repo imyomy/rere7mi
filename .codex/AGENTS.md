@@ -6,18 +6,19 @@
 
 ## 技术栈
 
-| 领域 | 选型 | 版本（2026-08） |
-| --- | --- | --- |
-| 包管理 | pnpm | 11.x（`packageManager` 已锁定） |
-| 框架 | React + Vite + TypeScript | React 19.2 / Vite 7 / TS ~5.9（勿升 Vite 8 / TS 7，未验证） |
-| 样式 | StyleX | `@stylexjs/stylex` + `@stylexjs/unplugin`，`useCSSLayers: true` |
-| 组件库 | base-ui | `@base-ui/react`（注意：旧名 `@base-ui-components/react` 已废弃，一律用新名） |
-| 状态管理 | zustand | v5 |
-| 播放器 | plyr（UI）+ mpegts.js（FLV→MSE） | plyr 3.8 / mpegts.js 1.8 |
-| 弹幕 | danmaku（weizhenye/Danmaku，canvas 引擎） | 2.0.9 |
-| 部署 | Cloudflare Pages（静态 + Pages Functions） | wrangler 4 |
+| 领域     | 选型                                          | 版本（2026-08）                                                               |
+| -------- | --------------------------------------------- | ----------------------------------------------------------------------------- |
+| 包管理   | pnpm                                          | 11.x                                                                          |
+| 框架     | React + Vite + TypeScript                     | React 19.2 / Vite 7 / TS ~5.9                                                 |
+| 样式     | StyleX                                        | `@stylexjs/stylex` + `@stylexjs/unplugin`，`useCSSLayers: true`               |
+| 组件库   | base-ui                                       | `@base-ui/react`（注意：旧名 `@base-ui-components/react` 已废弃，一律用新名） |
+| 状态管理 | zustand                                       | v5                                                                            |
+| 播放器   | Vidstack（UI/媒体状态）+ mpegts.js（FLV→MSE） | @vidstack/react 1.15 / mpegts.js 1.8                                          |
+| 弹幕     | danmaku（weizhenye/Danmaku，canvas 引擎）     | 2.0.9                                                                         |
+| 部署     | Cloudflare Pages（静态 + Pages Functions）    | wrangler 4                                                                    |
 
 参考文档：
+
 - StyleX：<https://github.com/facebook/stylex/raw/refs/heads/main/packages/docs/static/llm/stylex-installation.md>、`.../stylex-authoring.md`
 - base-ui：<https://base-ui.com/llms.txt>
 - Cloudflare Pages：<https://developers.cloudflare.com/pages/llms.txt>
@@ -25,22 +26,12 @@
 ## 常用命令
 
 ```bash
-pnpm install                 # 安装（仓库已固化 pnpm 11 策略，直接可用）
+pnpm install                 # 安装
 pnpm dev                     # 本地开发，/api/manifest 由 Vite 代理
 pnpm build                   # 类型检查（app/node/functions 三个 tsconfig）+ vite build
 pnpm pages:dev               # wrangler 本地模拟 Cloudflare Pages（含 Functions，可验证代理）
 pnpm pages:deploy            # 构建并部署
 ```
-
-本地无头验证（本机已装 Playwright Chromium）：
-
-```bash
-~/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome --headless=new \
-  --remote-debugging-port=9222 --user-data-dir=/tmp/cdp-profile \
-  --no-first-run --no-sandbox about:blank
-```
-
-再用 node（≥22，自带 WebSocket）写 CDP 脚本抓 `Runtime.exceptionThrown` / console 并执行交互断言。要点：每个场景用**独立 profile 与独立 tab**（about:blank 的 localStorage 与站点不同源，要先导航到站点再 `setItem` 后 reload）；长跑的 Vite dev server 会因增量 HMR 残留旧模块（旧行号/旧行为，甚至「Invalid empty selector」），遇到诡异问题先起新端口干净实例排除陈旧状态。
 
 ## 包管理与 pnpm 11 约定
 
@@ -54,7 +45,7 @@ pnpm pages:deploy            # 构建并部署
 - `defineVars`（主题 token）与 `defineConsts`（media query 等）必须放在独立的 `.stylex.ts` 文件，且**一个文件只能有这一个导出**（如 `src/styles/tokens/*.stylex.ts`）。
 - 用长手属性（`paddingTop` 而非 `padding: 12 16`）、单值简写；动画用 `stylex.keyframes()` 并引用其对象（不要用裸字符串动画名）。
 - 入口 `src/index.css` 含 `@stylex;` 指令；`useCSSLayers: true` 开启，全局非 Stylex CSS 不要与 Stylex 属性冲突（未分层规则优先级更高）。
-- 与只接受 `className` 的库（base-ui、plyr 容器等）配合时，用 `stylex.props(styles.x).className` 取出类名字符串。
+- 与只接受 `className` 的库（base-ui、Vidstack 控件等）配合时，用 `stylex.props(styles.x).className` 取出类名字符串。
 - **dev 模式 `stylex.props().className` 是带空格的调试类名**（如 `light__lightTheme x1abc x2def`）；直接 `classList.toggle(className)` 会抛 `InvalidCharacterError` 导致整棵树白屏，必须按空格拆分后逐个 toggle。
 - **dev 冷启动首次打开偶发 `Invalid empty selector`**：StyleX 注入的 `<link href="/virtual:stylex.css">` 会与模块 transform 竞争，规则收集不全时 `defineConsts`（breakpoints 等）未解析，`@media` 前奏残留 `var(--xefjyuv)`，lightningcss 直接报错。`vite.config.ts` 的 `stylexDevWarmup` 在监听前预热全部 `src` 模块解决，勿删。
 - 主题类（`createTheme` 产物）挂在 `<html>`（`documentElement`）上而不是应用根 div：base-ui portal 弹层渲染到 body，只有挂在 html 上才能继承主题变量。
@@ -81,7 +72,7 @@ pnpm pages:deploy            # 构建并部署
 
 - manifest 必须经同域 `/api/manifest` 获取（开发走 Vite 代理，生产走 `functions/api/manifest.ts`）：上游 `storage.nana7mi.live` **没有 CORS 头**，浏览器跨域直读会被拦截。
 - 视频/弹幕 URL 编码：按路径段逐段 `encodeURIComponent`，`/` 保留（见 `src/api/client.ts` 的 `encodePath`）。
-- CDN 容错顺序固定为 `cdn → cdn3 → cdn2`（当前仅 cdn3 可用），播放 20s 未起播或 mpegts 报错即切换（`src/components/player/VideoPlayer.tsx`）。
+- CDN 容错顺序为 `cdn3 → cdn → cdn2`（当前仅 cdn3 可用），播放 20s 未起播或 mpegts 报错即切换（`src/components/player/VidstackVideoPlayer.tsx`）。
 - 弹幕 XML（BililiveRecorder 格式）解析在 `src/utils/danmaku.ts`：`<d>` 自带视频相对时间；SC/礼物/上船只有 epoch 时间戳，用 `<BililiveRecorderRecordInfo start_time>` 换算。
 - 清单过滤：剔除 `.deleted/` 目录与非 `.flv` 文件；日期 `00000000` 显示"未知日期"，日期筛选时排除。
 - 读 localStorage 数值时先判 `raw === null` 再 `Number()`：`Number(null) === 0`（不是 NaN），不判会拿 0 当合法值，默认值被钳到最小档（弹幕字号首访变成 70% 的教训）。
@@ -96,11 +87,11 @@ pnpm pages:deploy            # 构建并部署
 
 ## 播放器约定
 
-- plyr / mpegts.js / danmaku 三个库**必须懒加载**（`import()` 仅在进入播放页时执行），保持列表页首包小。
-- 自定义控件进 plyr 控制栏：`new Plyr()` 后 `container.querySelector('.plyr__controls')` 内 append 一个 `.plyr__controls__item` 容器，再用 `createPortal` 渲染 React 内容（见 `DanmakuSizeControl`）；会随控制栏自动显隐与全屏。不要用 controls 数组重写整套控件 HTML。
-- 弹幕层：在 plyr 初始化后把 `.danmaku-layer`（`pointer-events: none`）注入 plyr 容器内，全屏时才能跟随；开关只调 `show()/hide()` 不重建实例，调整字号时重建（从当前播放时间继续）。
+- Vidstack、mpegts.js / danmaku 播放相关代码**必须懒加载**（`import()` 仅在进入播放页时执行），保持列表页首包小。
+- 使用 Vidstack `MediaPlayer`、`MediaProvider` 与 `DefaultVideoLayout` 管理媒体状态和控件；默认 video provider 准备好后，直接将 mpegts.js 挂载到原生 `<video>`，不改写 Vidstack provider，也不依赖内部模块路径。
+- 自定义控件通过 `DefaultVideoLayout` 的 slots 接入；弹幕层作为播放器内容层渲染，开关只调 `show()/hide()`，字号调整时重建实例并从当前播放时间继续。
 - 弹幕字号缩放：danmaku 引擎用 `style.font` 度量文本，按比例重写每条弹幕 `font` 的 px 值即可缩放（见 `scaleDanmakuComments`）；字号控件做成「单个按钮 + 弹层面板」，不要把 −/值/+ 直接摊在控制栏上。
-- plyr `destroy()` 会摘除 video 元素，卸载前需把 video 放回 React 树（现有实现已处理，改动时勿破坏）。
+- provider 销毁时必须销毁 mpegts.js 实例，避免 MSE source buffer 和事件监听泄漏。
 
 ## Cloudflare Pages 约定
 

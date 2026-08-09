@@ -28,13 +28,10 @@ export interface Filters {
 /** Records per page, matching the upstream site's pagination. */
 export const PAGE_SIZE = 50;
 
-/**
- * CDN fallback order from the upstream site (cdn -> cdn3 -> cdn2).
- * As of 2026-08 only cdn3 is actually reachable.
- */
+/** CDN fallback order; cdn3 is currently the only healthy HTTPS endpoint. */
 export const CDN_HOSTS = [
-  'https://cdn.nana7mi.live',
   'https://cdn3.nana7mi.live',
+  'https://cdn.nana7mi.live',
   'https://cdn2.nana7mi.live',
 ] as const;
 
