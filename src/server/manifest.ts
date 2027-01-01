@@ -2,6 +2,7 @@ import { MANIFEST_URL } from '@/lib/upstream'
 import type {
   LiveRecord,
   LiveSession,
+  LiveSessionListItem,
   OverviewStats,
   RawManifestFile,
   RawManifestResponse,
@@ -83,6 +84,9 @@ const byRecordTimeAsc = (a: LiveRecord, b: LiveRecord) =>
   cmp(a.date, b.date) || cmp(a.time, b.time) || cmp(a.filename, b.filename)
 const byRecordTimeDesc = (a: LiveRecord, b: LiveRecord) =>
   cmp(b.date, a.date) || cmp(b.time, a.time) || cmp(b.filename, a.filename)
+const toSessionListItem = ({ parts: _parts, ...summary }: LiveSession): LiveSessionListItem =>
+  summary
+
 const bySessionTimeDesc = (a: LiveSession, b: LiveSession) =>
   cmp(b.date, a.date) || cmp(b.startTime, a.startTime) || cmp(b.key, a.key)
 
@@ -166,8 +170,8 @@ export function buildArchiveIndex(raw: RawManifestResponse): ArchiveIndex {
     latestDate: latest?.date ?? '',
     generatedAt: raw.generated_at,
     yearlyStats: [...yearly.values()].sort((a, b) => cmp(b.year, a.year)),
-    latestSessions: sessions.slice(0, 8),
-    largestSessions: [...sessions].sort((a, b) => b.totalSize - a.totalSize).slice(0, 5),
+    latestSessions: sessions.slice(0, 8).map(toSessionListItem),
+    largestSessions: [...sessions].sort((a, b) => b.totalSize - a.totalSize).slice(0, 5).map(toSessionListItem),
   }
 
   return {
@@ -288,8 +292,8 @@ export function hydrateCompactArchive(compact: CompactArchive): ArchiveIndex {
     latestDate: latest?.date ?? '',
     generatedAt: compact.g,
     yearlyStats: [...yearly.values()].sort((a, b) => cmp(b.year, a.year)),
-    latestSessions: sessions.slice(0, 8),
-    largestSessions: [...sessions].sort((a, b) => b.totalSize - a.totalSize).slice(0, 5),
+    latestSessions: sessions.slice(0, 8).map(toSessionListItem),
+    largestSessions: [...sessions].sort((a, b) => b.totalSize - a.totalSize).slice(0, 5).map(toSessionListItem),
   }
 
   return {

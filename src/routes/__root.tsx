@@ -8,12 +8,11 @@ import {
   useMatches,
   useRouterState,
 } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import SearchIcon from '~icons/material-symbols/search-rounded'
 import { ThemeToggleIcon } from '@/components/icons'
 import { AppSidebar } from '@/components/layout/app-sidebar'
-import { CommandPalette } from '@/components/layout/command-palette'
 import { TopBar } from '@/components/layout/top-bar'
 import type { TopBarParent } from '@/components/layout/top-bar'
 import { Button } from '@/components/ui/button'
@@ -30,6 +29,12 @@ import { MotionProvider } from '@/integrations/motion/provider'
 import { ThemeProvider, useTheme } from '@/lib/theme'
 import { THEME_INIT_SCRIPT } from '@/lib/theme-init'
 import appCss from '@/styles.css?url'
+
+const CommandPalette = lazy(() =>
+  import('@/components/layout/command-palette').then((mod) => ({
+    default: mod.CommandPalette,
+  })),
+)
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
@@ -119,10 +124,28 @@ function AppShell() {
   const matches = useMatches()
   const { resolvedTheme, setTheme } = useTheme()
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [paletteMounted, setPaletteMounted] = useState(false)
   const shortcut = useCommandShortcut()
   const meta = resolveTopBarMeta(pathname, matches)
   const themeLabel =
     resolvedTheme === 'dark' ? '切换为浅色外观' : '切换为深色外观'
+
+  const openPalette = () => {
+    setPaletteMounted(true)
+    setPaletteOpen(true)
+  }
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setPaletteMounted(true)
+        setPaletteOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   return (
     <TooltipProvider>
@@ -133,7 +156,7 @@ function AppShell() {
           <TopBar parent={meta.parent} title={meta.title}>
             <Button
               className="hidden h-8 w-48 justify-between gap-2 text-muted-foreground sm:inline-flex lg:w-56"
-              onClick={() => setPaletteOpen(true)}
+              onClick={openPalette}
               size="sm"
               type="button"
               variant="secondary"
@@ -150,7 +173,7 @@ function AppShell() {
                   <Button
                     aria-label="打开命令面板"
                     className="sm:hidden"
-                    onClick={() => setPaletteOpen(true)}
+                    onClick={openPalette}
                     size="icon-sm"
                     type="button"
                     variant="ghost"
@@ -194,7 +217,11 @@ function AppShell() {
           </div>
         </SidebarInset>
 
-        <CommandPalette onOpenChange={setPaletteOpen} open={paletteOpen} />
+        {paletteMounted && (
+          <Suspense fallback={null}>
+            <CommandPalette onOpenChange={setPaletteOpen} open={paletteOpen} />
+          </Suspense>
+        )}
       </SidebarProvider>
     </TooltipProvider>
   )

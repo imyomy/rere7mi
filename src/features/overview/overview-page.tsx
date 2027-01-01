@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/segmented-list'
 import { formatBytes, formatDate, formatDuration, formatTime } from '@/lib/format'
 import { useWatchHistory } from '@/lib/storage'
-import type { LiveSession, OverviewStats, YearlyStat } from '@/lib/upstream'
+import type { LiveSessionListItem, OverviewStats, YearlyStat } from '@/lib/upstream'
 
 const CONTINUE_WATCHING_LIMIT = 4
 
@@ -105,7 +105,7 @@ function YearlyChart({ yearly }: { yearly: YearlyStat[] }) {
   )
 }
 
-function SessionList({ sessions }: { sessions: LiveSession[] }) {
+function SessionList({ sessions }: { sessions: LiveSessionListItem[] }) {
   return (
     <SegmentedList>
       {sessions.map((session) => (

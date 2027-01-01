@@ -6,6 +6,7 @@ import type {
   ArchiveSortBy,
   LiveRecord,
   LiveSession,
+  LiveSessionListItem,
   OverviewStats,
   QuickSearchResult,
   RecordDetailResult,
@@ -41,6 +42,8 @@ const toSessionSummary = (session: LiveSession) => ({
   date: session.date,
   primaryRecordPath: session.primaryRecordPath,
 })
+
+const stripParts = ({ parts: _parts, ...summary }: LiveSession): LiveSessionListItem => summary
 
 type SessionComparator = (a: LiveSession, b: LiveSession) => number
 type RecordComparator = (a: LiveRecord, b: LiveRecord) => number
@@ -107,7 +110,7 @@ export function queryArchiveList(index: ArchiveIndex, query: ArchiveListQuery): 
 
   return {
     view,
-    sessions: slice(sessions),
+    sessions: slice(sessions).map(stripParts),
     files: slice(files),
     total,
     page,
@@ -150,9 +153,9 @@ export function queryRecordDetail(index: ArchiveIndex, record: string): RecordDe
 
 export function queryQuickSearch(index: ArchiveIndex, query: string, limit = QUICK_SEARCH_LIMIT): QuickSearchResult {
   const needle = query.trim().toLowerCase()
-  if (!needle) return { sessions: index.sessions.slice(0, limit), files: [] }
+  if (!needle) return { sessions: index.sessions.slice(0, limit).map(stripParts), files: [] }
   return {
-    sessions: index.sessions.filter((s) => matches(needle, s.title, s.key)).slice(0, limit),
+    sessions: index.sessions.filter((s) => matches(needle, s.title, s.key)).slice(0, limit).map(stripParts),
     files: index.records.filter((r) => matches(needle, r.title, r.filename)).slice(0, limit),
   }
 }

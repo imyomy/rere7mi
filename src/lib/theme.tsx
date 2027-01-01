@@ -11,10 +11,9 @@ import type { ReactNode } from 'react'
 import {
   DEFAULT_MONET_CONFIG,
   applyMonetCssVars,
-  generateMonetCssVars,
   sanitizeMonetConfig,
-} from '@/lib/monet'
-import type { MonetConfig } from '@/lib/monet'
+} from '@/lib/monet-config'
+import type { MonetConfig } from '@/lib/monet-config'
 import {
   DEFAULT_DARK_BG,
   DEFAULT_LIGHT_BG,
@@ -81,6 +80,26 @@ function readStoredMonet(): MonetConfig {
   }
 }
 
+interface CachedMonetVars {
+  light: Record<string, string>
+  dark: Record<string, string>
+}
+
+function readCachedMonetVars(): CachedMonetVars | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(MONET_VARS_CACHE_KEY)
+    if (!raw || raw === 'disabled') return null
+    const parsed = JSON.parse(raw) as Partial<CachedMonetVars>
+    if (parsed && parsed.light && parsed.dark) {
+      return { light: parsed.light, dark: parsed.dark }
+    }
+  } catch {
+    // ignore storage/parse errors
+  }
+  return null
+}
+
 function getSystemTheme(): ResolvedTheme {
   if (typeof window === 'undefined') return 'light'
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
@@ -96,7 +115,11 @@ function applyThemeClass(resolved: ResolvedTheme): void {
   }
 }
 
-function persistMonetVars(config: MonetConfig, resolved: ResolvedTheme): void {
+function applyCachedVarsOrFallback(
+  config: MonetConfig,
+  resolved: ResolvedTheme,
+  cachedVars: CachedMonetVars | null,
+): boolean {
   const fallbackBg = resolved === 'dark' ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG
   if (!config.enabled) {
     applyMonetCssVars(null)
@@ -107,9 +130,25 @@ function persistMonetVars(config: MonetConfig, resolved: ResolvedTheme): void {
     } catch {
       // ignore storage access errors
     }
-    return
+    return true
   }
+  if (cachedVars) {
+    const activeVars = resolved === 'dark' ? cachedVars.dark : cachedVars.light
+    applyMonetCssVars(activeVars)
+    applyThemeColor(activeVars['--background'] || fallbackBg)
+    return true
+  }
+  return false
+}
 
+async function generateAndPersistMonetVars(
+  config: MonetConfig,
+  resolved: ResolvedTheme,
+  isStale: () => boolean,
+): Promise<void> {
+  const { generateMonetCssVars } = await import('@/lib/monet')
+  if (isStale()) return
+  const fallbackBg = resolved === 'dark' ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG
   const lightVars = generateMonetCssVars(config, false)
   const darkVars = generateMonetCssVars(config, true)
   const activeVars = resolved === 'dark' ? darkVars : lightVars
@@ -143,7 +182,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setSystemTheme(initialSystem)
     setMonetState(storedMonet)
     applyThemeClass(initialResolved)
-    persistMonetVars(storedMonet, initialResolved)
+    applyCachedVarsOrFallback(storedMonet, initialResolved, readCachedMonetVars())
     setHydrated(true)
 
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -159,8 +198,31 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return
+    let cancelled = false
     applyThemeClass(resolvedTheme)
-    persistMonetVars(monet, resolvedTheme)
+
+    if (!monet.enabled) {
+      applyCachedVarsOrFallback(monet, resolvedTheme, null)
+      return
+    }
+
+    const storedConfig = readStoredMonet()
+    const cachedVars = readCachedMonetVars()
+    const configMatchesCache =
+      cachedVars !== null &&
+      storedConfig.enabled === monet.enabled &&
+      storedConfig.seedColor === monet.seedColor &&
+      storedConfig.contrastLevel === monet.contrastLevel
+
+    if (configMatchesCache) {
+      applyCachedVarsOrFallback(monet, resolvedTheme, cachedVars)
+      return
+    }
+
+    void generateAndPersistMonetVars(monet, resolvedTheme, () => cancelled)
+    return () => {
+      cancelled = true
+    }
   }, [hydrated, theme, resolvedTheme, monet])
 
   const setTheme = useCallback((mode: ThemeMode) => {

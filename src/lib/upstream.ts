@@ -59,6 +59,9 @@ export interface LiveSession {
   parts: LiveRecord[]
 }
 
+/** 列表与概览用的轻量场次摘要，不含完整 `parts` 以减小 SSR 脱水体积。 */
+export type LiveSessionListItem = Omit<LiveSession, 'parts'>
+
 export type ArchiveView = 'sessions' | 'files'
 export type ArchiveSortBy = 'date' | 'title' | 'size' | 'parts'
 export type SortOrder = 'asc' | 'desc'
@@ -77,7 +80,7 @@ export interface ArchiveListQuery {
 
 export interface ArchiveListResult {
   view: ArchiveView
-  sessions: LiveSession[]
+  sessions: LiveSessionListItem[]
   files: LiveRecord[]
   total: number
   page: number
@@ -121,12 +124,12 @@ export interface OverviewStats {
   latestDate: string
   generatedAt: string
   yearlyStats: YearlyStat[]
-  latestSessions: LiveSession[]
-  largestSessions: LiveSession[]
+  latestSessions: LiveSessionListItem[]
+  largestSessions: LiveSessionListItem[]
 }
 
 export interface QuickSearchResult {
-  sessions: LiveSession[]
+  sessions: LiveSessionListItem[]
   files: LiveRecord[]
 }
 

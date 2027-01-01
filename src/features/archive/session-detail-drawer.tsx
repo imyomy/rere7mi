@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import FavoriteIcon from '~icons/material-symbols/favorite-rounded'
@@ -18,12 +19,14 @@ import {
   SegmentedList,
   SegmentedListActionItem,
 } from '@/components/ui/segmented-list'
+import { Skeleton } from '@/components/ui/skeleton'
 import { formatBytes, formatDate, formatTime } from '@/lib/format'
 import { useFavorites, useWatchHistory } from '@/lib/storage'
-import type { LiveSession } from '@/lib/upstream'
+import type { LiveSessionListItem } from '@/lib/upstream'
+import { fetchRecordDetail } from '@/server/records'
 
 interface SessionDetailDrawerProps {
-  session: LiveSession | null
+  session: LiveSessionListItem | null
   onClose: () => void
 }
 
@@ -35,6 +38,14 @@ export function SessionDetailDrawer({ session, onClose }: SessionDetailDrawerPro
   useEffect(() => {
     setOrigin(window.location.origin)
   }, [])
+
+  const detailQuery = useQuery({
+    queryKey: ['record-detail', session?.primaryRecordPath ?? ''],
+    queryFn: () => fetchRecordDetail({ data: { record: session!.primaryRecordPath } }),
+    enabled: session !== null,
+    staleTime: 5 * 60_000,
+  })
+  const parts = detailQuery.data?.session.parts ?? []
 
   const favorited = session ? isFavorite(session.key) : false
   const shareUrl =
@@ -104,8 +115,18 @@ export function SessionDetailDrawer({ session, onClose }: SessionDetailDrawerPro
                   <CopyButton label="复制链接" value={shareUrl} variant="outline" />
                 </div>
 
-                <SegmentedList>
-                  {session.parts.map((part, index) => {
+                {detailQuery.isLoading ? (
+                  <div className="flex flex-col gap-0.5">
+                    {Array.from({ length: Math.min(session.partCount, 4) }, (_, idx) => (
+                      <Skeleton
+                        className="h-14 w-full rounded-[4px] first:rounded-t-[20px] last:rounded-b-[20px]"
+                        key={idx}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <SegmentedList>
+                    {parts.map((part, index) => {
                     const progress = getProgress(part.relativePath)
                     const percent =
                       progress && progress.durationSec > 0
@@ -160,7 +181,8 @@ export function SessionDetailDrawer({ session, onClose }: SessionDetailDrawerPro
                       />
                     )
                   })}
-                </SegmentedList>
+                  </SegmentedList>
+                )}
               </div>
             </DrawerPanel>
           </>

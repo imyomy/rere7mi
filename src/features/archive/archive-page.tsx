@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import ChevronLeftIcon from '~icons/material-symbols/chevron-left-rounded'
 import ChevronRightIcon from '~icons/material-symbols/chevron-right-rounded'
 import CopyIcon from '~icons/material-symbols/content-copy-outline-rounded'
@@ -45,10 +45,15 @@ import { formatBytes, formatCount, formatDate, formatTime } from '@/lib/format'
 import { useFavorites, useWatchHistory } from '@/lib/storage'
 import type { WatchHistoryItem } from '@/lib/storage'
 import { getVideoUrls } from '@/lib/upstream'
-import type { ArchiveListResult, LiveSession } from '@/lib/upstream'
+import type { ArchiveListResult, LiveSessionListItem } from '@/lib/upstream'
 import type { ArchiveSearch } from '@/routes/index'
 import { ArchiveToolbar } from './archive-toolbar'
-import { SessionDetailDrawer } from './session-detail-drawer'
+
+const SessionDetailDrawer = lazy(() =>
+  import('./session-detail-drawer').then((mod) => ({
+    default: mod.SessionDetailDrawer,
+  })),
+)
 
 interface ArchivePageProps {
   result: ArchiveListResult
@@ -194,11 +199,22 @@ export function ArchivePage({ result, search }: ArchivePageProps) {
   const navigate = useNavigate()
   const { isFavorite, toggleFavorite } = useFavorites()
   const { history } = useWatchHistory()
-  const [detailSession, setDetailSession] = useState<LiveSession | null>(null)
+  const [detailSession, setDetailSession] = useState<LiveSessionListItem | null>(null)
 
   const historyMap = useMemo(() => {
     const map = new Map<string, WatchHistoryItem>()
     for (const item of history) map.set(item.relativePath, item)
+    return map
+  }, [history])
+
+  const sessionHistoryMap = useMemo(() => {
+    const map = new Map<string, WatchHistoryItem>()
+    for (const item of history) {
+      const prev = map.get(item.sessionKey)
+      if (!prev || item.updatedAt > prev.updatedAt) {
+        map.set(item.sessionKey, item)
+      }
+    }
     return map
   }, [history])
 
@@ -289,14 +305,7 @@ export function ArchivePage({ result, search }: ArchivePageProps) {
           <TableBody>
             {result.sessions.map((session) => {
               const favorited = isFavorite(session.key)
-              let latestHistory: WatchHistoryItem | undefined
-              for (const part of session.parts) {
-                const entry = historyMap.get(part.relativePath)
-                if (entry && (!latestHistory || entry.updatedAt > latestHistory.updatedAt)) {
-                  latestHistory = entry
-                }
-              }
-              const progressLabel = getProgressLabel(latestHistory)
+              const progressLabel = getProgressLabel(sessionHistoryMap.get(session.key))
 
               return (
                 <TableRow key={session.key}>
@@ -538,7 +547,11 @@ export function ArchivePage({ result, search }: ArchivePageProps) {
         result={result}
       />
 
-      <SessionDetailDrawer onClose={() => setDetailSession(null)} session={detailSession} />
+      {detailSession && (
+        <Suspense fallback={null}>
+          <SessionDetailDrawer onClose={() => setDetailSession(null)} session={detailSession} />
+        </Suspense>
+      )}
     </div>
   )
 }

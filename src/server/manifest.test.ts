@@ -208,8 +208,9 @@ describe('buildArchiveIndex: 概览统计', () => {
     expect(index.availableYears).toEqual(['2025', '2024', '2023', '2022'])
   })
 
-  test('最近 8 场与最大的 5 场', () => {
-    expect(overview.latestSessions).toEqual(index.sessions.slice(0, 8))
+  test('最近 8 场与最大的 5 场（不含 parts）', () => {
+    const strip = ({ parts: _parts, ...rest }: (typeof index.sessions)[number]) => rest
+    expect(overview.latestSessions).toEqual(index.sessions.slice(0, 8).map(strip))
     expect(overview.largestSessions.map((s) => s.key)).toEqual([
       SESSION_A,
       '20231230_七海Nana7mi_权力的游戏前传！',
@@ -356,7 +357,7 @@ describe('queryRecordDetail', () => {
 describe('queryQuickSearch', () => {
   test('空关键词返回最近 6 场', () => {
     const result = queryQuickSearch(index, '  ')
-    expect(result.sessions).toEqual(index.sessions.slice(0, 6))
+    expect(result.sessions).toEqual(index.sessions.slice(0, 6).map(({ parts: _parts, ...rest }) => rest))
     expect(result.files).toEqual([])
   })
 
