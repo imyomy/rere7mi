@@ -130,6 +130,9 @@ export function VideoPlayer({
 
   const callbacksRef = useRef({ onProgress, onEnded, onDanmakuStateChange, onVibrationInfoChange });
   const initialTimeRef = useRef(initialTime);
+  /** 切换线路、手动重试或缓冲停滞自愈时保留的断点。 */
+  const resumeTargetRef = useRef<{ timeSec: number; play: boolean } | null>(null);
+  const stallAttemptsRef = useRef(0);
   useEffect(() => {
     callbacksRef.current = { onProgress, onEnded, onDanmakuStateChange, onVibrationInfoChange };
     initialTimeRef.current = initialTime;
@@ -137,6 +140,8 @@ export function VideoPlayer({
 
   // 切换录像时重置与源无关的界面状态。
   useEffect(() => {
+    resumeTargetRef.current = null;
+    stallAttemptsRef.current = 0;
     setCurrentTime(0);
     setDuration(0);
     setBuffered(0);
@@ -235,9 +240,60 @@ export function VideoPlayer({
       setLoading(false);
       if (!appliedInitialTime) {
         appliedInitialTime = true;
-        const startAt = initialTimeRef.current;
-        if (startAt > 0 && startAt < videoEl.duration) videoEl.currentTime = startAt;
-        if (autoPlay) videoEl.play().catch(silent);
+        const resume = resumeTargetRef.current;
+        resumeTargetRef.current = null;
+        const startAt = resume ? resume.timeSec : initialTimeRef.current;
+        if (startAt > 0 && Number.isFinite(videoEl.duration) && startAt < videoEl.duration) {
+          videoEl.currentTime = startAt;
+        }
+        if (resume ? resume.play : autoPlay) {
+          videoEl.play().catch(silent);
+        }
+      }
+    };
+
+    // 停滞自愈：先跳过微小缓冲空洞；若卡死在缓冲末尾（如 mpegts.js BUFFER_FULL/lazyLoad 挂起），则原地重连。
+    let stallTimer: number | null = null;
+    let lastProgressedTime = -1;
+    let lastProgressAt = 0;
+    const clearStallTimer = () => {
+      if (stallTimer !== null) {
+        window.clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
+    const scheduleStallCheck = () => {
+      if (cancelled || videoEl.paused || videoEl.ended || stallTimer !== null) return;
+      stallTimer = window.setTimeout(() => {
+        stallTimer = null;
+        if (cancelled || videoEl.paused || videoEl.ended || videoEl.readyState >= 3) return;
+        const t = videoEl.currentTime;
+        const ranges = videoEl.buffered;
+        for (let i = 0; i < ranges.length; i++) {
+          const start = ranges.start(i);
+          if (start > t && start - t <= 3) {
+            videoEl.currentTime = start + 0.05;
+            return;
+          }
+        }
+        if (stallAttemptsRef.current >= 2) return;
+        stallAttemptsRef.current += 1;
+        resumeTargetRef.current = { timeSec: t, play: true };
+        setSource((prev) => ({ ...prev, retry: prev.retry + 1 }));
+      }, 3000);
+    };
+    const onTimePlaying = () => {
+      clearStallTimer();
+      const t = videoEl.currentTime;
+      if (lastProgressedTime < 0) {
+        lastProgressedTime = t;
+        lastProgressAt = performance.now();
+        return;
+      }
+      if (Math.abs(t - lastProgressedTime) >= 0.5 && performance.now() - lastProgressAt > 2000) {
+        stallAttemptsRef.current = 0;
+        lastProgressedTime = t;
+        lastProgressAt = performance.now();
       }
     };
 
@@ -246,6 +302,10 @@ export function VideoPlayer({
     videoEl.addEventListener("error", onError);
     videoEl.addEventListener("canplay", onLoaded);
     videoEl.addEventListener("loadedmetadata", onLoaded);
+    videoEl.addEventListener("waiting", scheduleStallCheck);
+    videoEl.addEventListener("stalled", scheduleStallCheck);
+    videoEl.addEventListener("playing", onTimePlaying);
+    videoEl.addEventListener("timeupdate", onTimePlaying);
 
     void (async () => {
       if (record.format === "mp4") {
@@ -260,7 +320,20 @@ export function VideoPlayer({
           fail("当前浏览器不支持播放 FLV 视频", false);
           return;
         }
-        player = mpegts.createPlayer({ type: "flv", url: entry.url }, { autoCleanupSourceBuffer: true });
+        // 收紧前后向缓冲窗口（45s + 60s = 105s），避免高码率 1080p/1440p 录播撞穿 SourceBuffer 配额触发 BUFFER_FULL 死锁。
+        player = mpegts.createPlayer(
+          { type: "flv", isLive: false, url: entry.url },
+          {
+            enableStashBuffer: false,
+            lazyLoad: true,
+            lazyLoadMaxDuration: 60,
+            lazyLoadRecoverDuration: 30,
+            autoCleanupSourceBuffer: true,
+            autoCleanupMaxBackwardDuration: 45,
+            autoCleanupMinBackwardDuration: 20,
+            fixAudioTimestampGap: true,
+          },
+        );
         player.on(mpegts.Events.ERROR, (errorType: string) => {
           const networkError = errorType === mpegts.ErrorTypes.NETWORK_ERROR;
           fail(networkError ? "线路连接失败" : "视频解码失败", networkError);
@@ -274,9 +347,14 @@ export function VideoPlayer({
 
     return () => {
       cancelled = true;
+      clearStallTimer();
       videoEl.removeEventListener("error", onError);
       videoEl.removeEventListener("canplay", onLoaded);
       videoEl.removeEventListener("loadedmetadata", onLoaded);
+      videoEl.removeEventListener("waiting", scheduleStallCheck);
+      videoEl.removeEventListener("stalled", scheduleStallCheck);
+      videoEl.removeEventListener("playing", onTimePlaying);
+      videoEl.removeEventListener("timeupdate", onTimePlaying);
       if (player) {
         player.detachMediaElement();
         player.unload();
@@ -558,7 +636,14 @@ export function VideoPlayer({
         cdn={{
           active: activeCdn,
           value: source.cdn,
-          onChange: (cdn) => setSource((prev) => ({ ...prev, cdn, attempt: 0 })),
+          onChange: (cdn) => {
+            const video = videoRef.current;
+            if (video && video.currentTime > 0) {
+              resumeTargetRef.current = { timeSec: video.currentTime, play: !video.paused };
+            }
+            stallAttemptsRef.current = 0;
+            setSource((prev) => ({ ...prev, cdn, attempt: 0 }));
+          },
         }}
         currentTime={currentTime}
         danmakuEnabled={preferences.danmakuEnabled}
@@ -574,10 +659,24 @@ export function VideoPlayer({
         fullscreen={fullscreen}
         loading={loading}
         muted={muted}
-        onNextCdn={() => setSource((prev) => ({ ...prev, attempt: (prev.attempt + 1) % videoUrls.length }))}
+        onNextCdn={() => {
+          const video = videoRef.current;
+          if (video && video.currentTime > 0) {
+            resumeTargetRef.current = { timeSec: video.currentTime, play: true };
+          }
+          stallAttemptsRef.current = 0;
+          setSource((prev) => ({ ...prev, attempt: (prev.attempt + 1) % videoUrls.length }));
+        }}
         onDanmakuSettingsChange={onDanmakuSettingsChange}
         onRateChange={(playbackRate) => updatePreferences({ playbackRate })}
-        onRetry={() => setSource((prev) => ({ ...prev, retry: prev.retry + 1 }))}
+        onRetry={() => {
+          const video = videoRef.current;
+          if (video && video.currentTime > 0) {
+            resumeTargetRef.current = { timeSec: video.currentTime, play: true };
+          }
+          stallAttemptsRef.current = 0;
+          setSource((prev) => ({ ...prev, retry: prev.retry + 1 }));
+        }}
         onSeek={seek}
         onToggleDanmaku={toggleDanmaku}
         onToggleFullscreen={toggleFullscreen}
