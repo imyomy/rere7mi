@@ -1,9 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
 import BookmarkIcon from '~icons/material-symbols/bookmark-rounded'
 import CloseIcon from '~icons/material-symbols/close-rounded'
 import DeleteSweepIcon from '~icons/material-symbols/delete-sweep-outline-rounded'
-import HistoryIcon from '~icons/material-symbols/history-rounded'
 import {
   AlertDialog,
   AlertDialogClose,
@@ -15,10 +13,6 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import {
-  ConnectedButtonGroup,
-  ConnectedButtonGroupItem,
-} from '@/components/ui/button-group'
 import {
   Empty,
   EmptyContent,
@@ -38,11 +32,9 @@ import {
   TableRowControls,
 } from '@/components/ui/table'
 import { toastManager } from '@/components/ui/toast'
-import { formatBytes, formatDate, formatDuration, formatTime } from '@/lib/format'
-import { useFavorites, useWatchHistory } from '@/lib/storage'
-import type { FavoriteItem, WatchHistoryItem } from '@/lib/storage'
-
-type Tab = 'favorites' | 'history'
+import { formatBytes, formatDate } from '@/lib/format'
+import { useFavorites } from '@/lib/storage'
+import type { FavoriteItem } from '@/lib/storage'
 
 const watchSearch = (record: string, t = 0) => ({ record, t })
 
@@ -119,112 +111,19 @@ function FavoritesTable({ favorites }: { favorites: FavoriteItem[] }) {
   )
 }
 
-function HistoryTable({ history }: { history: WatchHistoryItem[] }) {
-  const navigate = useNavigate()
-  const { recordProgress, removeHistoryItem } = useWatchHistory()
-
-  const handleRemove = (item: WatchHistoryItem) => {
-    removeHistoryItem(item.relativePath)
-    const toastId = toastManager.add({
-      actionProps: {
-        children: '撤销',
-        onClick: () => {
-          recordProgress(item)
-          toastManager.close(toastId)
-        },
-      },
-      title: `已移除「${item.title}」的观看记录`,
-      type: 'success',
-    })
-  }
-
-  return (
-    <Table variant="segmented">
-      <TableHeader>
-        <TableRow>
-          <TableHead>标题</TableHead>
-          <TableHead className="hidden sm:table-cell">录制时间</TableHead>
-          <TableHead>进度</TableHead>
-          <TableHead className="w-12">
-            <span className="sr-only">操作</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {history.map((item) => {
-          const percent =
-            item.durationSec > 0
-              ? Math.min(100, Math.round((item.positionSec / item.durationSec) * 100))
-              : 0
-          return (
-            <TableRow key={item.relativePath}>
-              <TableCell className="w-full max-w-0">
-                <TableRowAction
-                  className="block w-full truncate"
-                  onClick={() =>
-                    navigate({
-                      to: '/watch',
-                      search: watchSearch(item.relativePath, Math.floor(item.positionSec)),
-                    })
-                  }
-                  title={item.title}
-                >
-                  {item.title}
-                </TableRowAction>
-              </TableCell>
-              <TableCell className="hidden text-muted-foreground tabular-nums sm:table-cell">
-                {formatDate(item.date)} {formatTime(item.time)}
-              </TableCell>
-              <TableCell>
-                <div className="flex items-center gap-3">
-                  <div className="h-1.5 w-20 overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className="h-full rounded-full bg-primary"
-                      style={{ width: `${percent}%` }}
-                    />
-                  </div>
-                  <span className="text-muted-foreground tabular-nums">
-                    {formatDuration(item.positionSec)} / {formatDuration(item.durationSec)}
-                  </span>
-                </div>
-              </TableCell>
-              <TableCell>
-                <RemoveButton
-                  label={`移除 ${item.title} 的观看记录`}
-                  onClick={() => handleRemove(item)}
-                />
-              </TableCell>
-            </TableRow>
-          )
-        })}
-      </TableBody>
-    </Table>
-  )
-}
-
 export function FavoritesPage() {
-  const [tab, setTab] = useState<Tab>('favorites')
   const { favorites, clearFavorites } = useFavorites()
-  const { history, clearHistory } = useWatchHistory()
-
-  const isFavorites = tab === 'favorites'
-  const count = isFavorites ? favorites.length : history.length
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <ConnectedButtonGroup<Tab>
-          aria-label="收藏与观看历史"
-          onValueChange={setTab}
-          value={tab}
-        >
-          <ConnectedButtonGroupItem value="favorites">收藏 {favorites.length}</ConnectedButtonGroupItem>
-          <ConnectedButtonGroupItem value="history">观看历史 {history.length}</ConnectedButtonGroupItem>
-        </ConnectedButtonGroup>
+        <p className="text-muted-foreground text-sm tabular-nums">
+          共 {favorites.length} 条收藏
+        </p>
 
         <AlertDialog>
           <AlertDialogTrigger
-            disabled={count === 0}
+            disabled={favorites.length === 0}
             render={<Button size="sm" type="button" variant="destructive-outline" />}
           >
             <DeleteSweepIcon aria-hidden="true" />
@@ -232,10 +131,9 @@ export function FavoritesPage() {
           </AlertDialogTrigger>
           <AlertDialogPopup>
             <AlertDialogHeader>
-              <AlertDialogTitle>{isFavorites ? '清空全部收藏？' : '清空观看历史？'}</AlertDialogTitle>
+              <AlertDialogTitle>清空全部收藏？</AlertDialogTitle>
               <AlertDialogDescription>
-                只会删除这台浏览器里保存的 {count} 条
-                {isFavorites ? '收藏' : '观看记录和进度'}，不影响任何录播文件，删除后无法恢复。
+                只会删除这台浏览器里保存的 {favorites.length} 条收藏，不影响任何录播文件，删除后无法恢复。
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -243,7 +141,7 @@ export function FavoritesPage() {
                 取消
               </AlertDialogClose>
               <AlertDialogClose
-                onClick={isFavorites ? clearFavorites : clearHistory}
+                onClick={clearFavorites}
                 render={<Button type="button" variant="destructive" />}
               >
                 清空
@@ -253,33 +151,16 @@ export function FavoritesPage() {
         </AlertDialog>
       </div>
 
-      {isFavorites ? (
-        favorites.length > 0 ? (
-          <FavoritesTable favorites={favorites} />
-        ) : (
-          <Empty className="rounded-[20px] bg-card">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <BookmarkIcon />
-              </EmptyMedia>
-              <EmptyTitle>还没有收藏</EmptyTitle>
-              <EmptyDescription>看到想回看的直播时点一下收藏，之后就能在这里找到它。</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button render={<Link to="/" />}>浏览录播</Button>
-            </EmptyContent>
-          </Empty>
-        )
-      ) : history.length > 0 ? (
-        <HistoryTable history={history} />
+      {favorites.length > 0 ? (
+        <FavoritesTable favorites={favorites} />
       ) : (
         <Empty className="rounded-[20px] bg-card">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <HistoryIcon />
+              <BookmarkIcon />
             </EmptyMedia>
-            <EmptyTitle>还没有观看记录</EmptyTitle>
-            <EmptyDescription>打开任意一段录播后，进度会自动记在这里，下次可以从上次的位置继续。</EmptyDescription>
+            <EmptyTitle>还没有收藏</EmptyTitle>
+            <EmptyDescription>看到想回看的直播时点一下收藏，之后就能在这里找到它。</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button render={<Link to="/" />}>浏览录播</Button>

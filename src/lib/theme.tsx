@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
@@ -14,6 +15,12 @@ import {
   sanitizeMonetConfig,
 } from '@/lib/monet-config'
 import type { MonetConfig } from '@/lib/monet-config'
+import {
+  THEME_SYNC_EVENT,
+  notifyAppearanceChanged,
+  readStoredMonet,
+  readStoredTheme,
+} from '@/lib/storage'
 import {
   DEFAULT_DARK_BG,
   DEFAULT_LIGHT_BG,
@@ -55,30 +62,6 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
-
-function readStoredTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'system'
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY)
-    if (stored === 'light' || stored === 'dark' || stored === 'system') {
-      return stored
-    }
-  } catch {
-    // ignore storage access errors
-  }
-  return 'system'
-}
-
-function readStoredMonet(): MonetConfig {
-  if (typeof window === 'undefined') return { ...DEFAULT_MONET_CONFIG }
-  try {
-    const raw = window.localStorage.getItem(MONET_CONFIG_STORAGE_KEY)
-    if (!raw) return { ...DEFAULT_MONET_CONFIG }
-    return sanitizeMonetConfig(JSON.parse(raw))
-  } catch {
-    return { ...DEFAULT_MONET_CONFIG }
-  }
-}
 
 interface CachedMonetVars {
   light: Record<string, string>
@@ -165,11 +148,31 @@ async function generateAndPersistMonetVars(
   }
 }
 
+function persistMonetConfig(next: MonetConfig, prev: MonetConfig): void {
+  const changed =
+    next.enabled !== prev.enabled ||
+    next.seedColor !== prev.seedColor ||
+    next.contrastLevel !== prev.contrastLevel
+  try {
+    window.localStorage.setItem(MONET_CONFIG_STORAGE_KEY, JSON.stringify(next))
+    if (changed) {
+      if (next.enabled) {
+        window.localStorage.removeItem(MONET_VARS_CACHE_KEY)
+      } else {
+        window.localStorage.setItem(MONET_VARS_CACHE_KEY, 'disabled')
+      }
+    }
+  } catch {
+    // ignore storage access errors
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>('system')
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>('light')
   const [monet, setMonetState] = useState<MonetConfig>(DEFAULT_MONET_CONFIG)
   const [hydrated, setHydrated] = useState(false)
+  const monetRef = useRef<MonetConfig>(DEFAULT_MONET_CONFIG)
 
   useIsomorphicLayoutEffect(() => {
     const storedTheme = readStoredTheme()
@@ -178,6 +181,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const initialResolved: ResolvedTheme =
       storedTheme === 'system' ? initialSystem : storedTheme
 
+    monetRef.current = storedMonet
     setThemeState(storedTheme)
     setSystemTheme(initialSystem)
     setMonetState(storedMonet)
@@ -190,8 +194,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       const nextSystem: ResolvedTheme = event.matches ? 'dark' : 'light'
       setSystemTheme(nextSystem)
     }
+    const handleThemeSync = () => {
+      const nextTheme = readStoredTheme()
+      const nextMonet = readStoredMonet()
+      const nextSystem = getSystemTheme()
+      const nextResolved: ResolvedTheme =
+        nextTheme === 'system' ? nextSystem : nextTheme
+      monetRef.current = nextMonet
+      setThemeState(nextTheme)
+      setSystemTheme(nextSystem)
+      setMonetState(nextMonet)
+      applyThemeClass(nextResolved)
+      applyCachedVarsOrFallback(nextMonet, nextResolved, readCachedMonetVars())
+    }
     media.addEventListener('change', handleChange)
-    return () => media.removeEventListener('change', handleChange)
+    window.addEventListener(THEME_SYNC_EVENT, handleThemeSync)
+    return () => {
+      media.removeEventListener('change', handleChange)
+      window.removeEventListener(THEME_SYNC_EVENT, handleThemeSync)
+    }
   }, [])
 
   const resolvedTheme: ResolvedTheme = theme === 'system' ? systemTheme : theme
@@ -232,14 +253,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore storage access errors
     }
+    notifyAppearanceChanged()
   }, [])
 
   const setMonet = useCallback((patch: Partial<MonetConfig>) => {
-    setMonetState((prev) => sanitizeMonetConfig({ ...prev, ...patch }))
+    const prev = monetRef.current
+    const next = sanitizeMonetConfig({ ...prev, ...patch })
+    monetRef.current = next
+    persistMonetConfig(next, prev)
+    setMonetState(next)
+    notifyAppearanceChanged()
   }, [])
 
   const resetMonet = useCallback(() => {
-    setMonetState({ ...DEFAULT_MONET_CONFIG })
+    const prev = monetRef.current
+    const next = { ...DEFAULT_MONET_CONFIG }
+    monetRef.current = next
+    persistMonetConfig(next, prev)
+    setMonetState(next)
+    notifyAppearanceChanged()
   }, [])
 
   const value = useMemo<ThemeContextValue>(

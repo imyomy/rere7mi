@@ -165,6 +165,57 @@ export function FavoritesIcon({
   )
 }
 
+/** 观看历史图标：半透明表盘底圆配实心指针，激活态分针逆时针回溯 45°。 */
+export function HistoryIcon({
+  active = false,
+  className,
+  ...props
+}: StatefulIconProps): ReactElement {
+  return (
+    <svg
+      aria-hidden="true"
+      className={cn('shrink-0', className)}
+      viewBox="0 0 24 24"
+      {...props}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        fill="currentColor"
+        fillOpacity="0.3"
+        r="9"
+      />
+      <m.g
+        {...ICON_MOTION}
+        animate={{ rotate: active ? -45 : 0 }}
+        style={{ transformOrigin: '12px 12px' }}
+      >
+        <line
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeOpacity="0.95"
+          strokeWidth="2.1"
+          x1="12"
+          x2="12"
+          y1="12"
+          y2="7.2"
+        />
+      </m.g>
+      <line
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeOpacity="0.95"
+        strokeWidth="2.1"
+        x1="12"
+        x2="15.4"
+        y1="12"
+        y2="14"
+      />
+      <circle cx="12" cy="12" fill="currentColor" fillOpacity="0.95" r="1.3" />
+    </svg>
+  )
+}
+
 /** 设置图标：柔和圆角八瓣外盘配实心内核，激活态转 22.5° 并加深外盘。 */
 export function SettingsIcon({
   active = false,

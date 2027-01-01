@@ -9,6 +9,7 @@ import SubtitlesOffIcon from "~icons/material-symbols/subtitles-off-rounded";
 import SubtitlesIcon from "~icons/material-symbols/subtitles-rounded";
 import PauseIcon from "~icons/material-symbols/pause-rounded";
 import PictureInPictureIcon from "~icons/material-symbols/picture-in-picture-alt-rounded";
+import MoreHorizIcon from "~icons/material-symbols/more-horiz";
 import PlayIcon from "~icons/material-symbols/play-arrow-rounded";
 import SettingsIcon from "~icons/material-symbols/settings-rounded";
 import SpeedIcon from "~icons/material-symbols/speed-rounded";
@@ -256,7 +257,7 @@ function VolumeControl({
   onChange: (volume: number) => void;
   onToggleMute: () => void;
 }): React.ReactElement {
-  const { ref, dragHandlers } = useDragRatio(onChange);
+  const { ref, dragging, dragHandlers } = useDragRatio(onChange);
   const effective = muted ? 0 : volume;
   const VolumeIcon = effective === 0 ? VolumeOffIcon : effective < 0.5 ? VolumeDownIcon : VolumeUpIcon;
 
@@ -270,7 +271,10 @@ function VolumeControl({
         aria-valuemax={100}
         aria-valuemin={0}
         aria-valuenow={Math.round(effective * 100)}
-        className="w-20 cursor-pointer px-2 opacity-0 transition-opacity group-focus-within/vol:opacity-100 group-hover/vol:opacity-100"
+        className={cn(
+          "hidden w-0 cursor-pointer overflow-hidden px-0 opacity-0 transition-[width,opacity,padding] duration-200 @[520px]:block group-focus-within/vol:w-16 group-focus-within/vol:px-1.5 group-focus-within/vol:opacity-100 group-hover/vol:w-16 group-hover/vol:px-1.5 group-hover/vol:opacity-100 @[640px]:group-focus-within/vol:w-20 @[640px]:group-focus-within/vol:px-2 @[640px]:group-hover/vol:w-20 @[640px]:group-hover/vol:px-2",
+          dragging && "w-16 px-1.5 opacity-100 @[640px]:w-20 @[640px]:px-2",
+        )}
         ref={ref}
         role="slider"
         tabIndex={-1}
@@ -293,6 +297,80 @@ function SettingsRow({ label, children }: { label: string; children: React.React
   );
 }
 
+function DanmakuSettingsContent({
+  settings,
+  onChange,
+}: {
+  settings: DanmakuSettings;
+  onChange: (patch: Partial<DanmakuSettings>) => void;
+}): React.ReactElement {
+  const [keywordText, setKeywordText] = useState(() => settings.blockKeywords.join(", "));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <SettingsRow label="不透明度">
+        <Slider
+          aria-label="弹幕不透明度"
+          max={1}
+          min={0.1}
+          onValueChange={(value) => onChange({ opacity: value as number })}
+          size="sm"
+          step={0.05}
+          value={settings.opacity}
+        />
+      </SettingsRow>
+      <SettingsRow label="字号">
+        <Slider
+          aria-label="弹幕字号"
+          max={40}
+          min={16}
+          onValueChange={(value) => onChange({ fontSize: value as number })}
+          size="sm"
+          step={1}
+          value={settings.fontSize}
+        />
+      </SettingsRow>
+      <SettingsRow label="显示范围">
+        <ConnectedButtonGroup
+          aria-label="弹幕显示范围"
+          onValueChange={(value) => onChange({ area: Number(value) as DanmakuSettings["area"] })}
+          size="sm"
+          value={String(settings.area)}
+        >
+          {DANMAKU_AREAS.map((area) => (
+            <ConnectedButtonGroupItem key={area} value={String(area)}>
+              {area * 100}%
+            </ConnectedButtonGroupItem>
+          ))}
+        </ConnectedButtonGroup>
+      </SettingsRow>
+      <SettingsRow label="速度">
+        <Slider
+          aria-label="弹幕速度"
+          max={2}
+          min={0.5}
+          onValueChange={(value) => onChange({ speed: value as number })}
+          size="sm"
+          step={0.25}
+          value={settings.speed}
+        />
+      </SettingsRow>
+      <div className="flex flex-col gap-2">
+        <span className="text-muted-foreground text-sm">屏蔽关键词</span>
+        <Input
+          onChange={(event) => {
+            setKeywordText(event.target.value);
+            onChange({ blockKeywords: splitKeywords(event.target.value) });
+          }}
+          placeholder="用逗号或空格分隔"
+          size="sm"
+          value={keywordText}
+        />
+      </div>
+    </div>
+  );
+}
+
 function DanmakuSettingsPopover({
   settings,
   onChange,
@@ -302,8 +380,6 @@ function DanmakuSettingsPopover({
   onChange: (patch: Partial<DanmakuSettings>) => void;
   onOpenChange: (open: boolean) => void;
 }): React.ReactElement {
-  const [keywordText, setKeywordText] = useState(() => settings.blockKeywords.join(", "));
-
   return (
     <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger
@@ -314,64 +390,137 @@ function DanmakuSettingsPopover({
       <PopoverPopup align="end" className="w-80" side="top">
         <div className="flex flex-col gap-4">
           <p className="font-medium">弹幕设置</p>
-          <SettingsRow label="不透明度">
-            <Slider
-              aria-label="弹幕不透明度"
-              max={1}
-              min={0.1}
-              onValueChange={(value) => onChange({ opacity: value as number })}
-              size="sm"
-              step={0.05}
-              value={settings.opacity}
-            />
-          </SettingsRow>
-          <SettingsRow label="字号">
-            <Slider
-              aria-label="弹幕字号"
-              max={40}
-              min={16}
-              onValueChange={(value) => onChange({ fontSize: value as number })}
-              size="sm"
-              step={1}
-              value={settings.fontSize}
-            />
-          </SettingsRow>
-          <SettingsRow label="显示范围">
-            <ConnectedButtonGroup
-              aria-label="弹幕显示范围"
-              onValueChange={(value) => onChange({ area: Number(value) as DanmakuSettings["area"] })}
-              size="sm"
-              value={String(settings.area)}
+          <DanmakuSettingsContent onChange={onChange} settings={settings} />
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+function CompactControlsPopover({
+  webFullscreen,
+  onToggleWebFullscreen,
+  theaterMode,
+  onToggleTheater,
+  pipSupported,
+  onTogglePip,
+  vibration,
+  onToggleVibration,
+  playbackRate,
+  onRateChange,
+  cdn,
+  danmakuSettings,
+  onDanmakuSettingsChange,
+  onOpenChange,
+}: Pick<
+  PlayerControlsProps,
+  | "webFullscreen"
+  | "onToggleWebFullscreen"
+  | "theaterMode"
+  | "onToggleTheater"
+  | "pipSupported"
+  | "onTogglePip"
+  | "vibration"
+  | "onToggleVibration"
+  | "playbackRate"
+  | "onRateChange"
+  | "cdn"
+  | "danmakuSettings"
+  | "onDanmakuSettingsChange"
+> & { onOpenChange: (open: boolean) => void }): React.ReactElement {
+  return (
+    <Popover onOpenChange={onOpenChange}>
+      <PopoverTrigger
+        render={
+          <Button
+            aria-label="更多播放控制"
+            className={cn(CONTROL_BUTTON_CLASS, "@[520px]:hidden")}
+            size="icon-sm"
+            variant="ghost"
+          />
+        }
+      >
+        <MoreHorizIcon />
+      </PopoverTrigger>
+      <PopoverPopup align="end" className="w-[min(20rem,calc(100vw-2rem))]" side="top">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              onClick={onToggleWebFullscreen}
+              size="xs"
+              variant={webFullscreen ? "default" : "secondary"}
             >
-              {DANMAKU_AREAS.map((area) => (
-                <ConnectedButtonGroupItem key={area} value={String(area)}>
-                  {area * 100}%
-                </ConnectedButtonGroupItem>
-              ))}
-            </ConnectedButtonGroup>
-          </SettingsRow>
-          <SettingsRow label="速度">
-            <Slider
-              aria-label="弹幕速度"
-              max={2}
-              min={0.5}
-              onValueChange={(value) => onChange({ speed: value as number })}
-              size="sm"
-              step={0.25}
-              value={settings.speed}
-            />
-          </SettingsRow>
+              {webFullscreen ? <WebFullscreenExitIcon /> : <WebFullscreenIcon />}
+              {webFullscreen ? "退出网页全屏" : "网页全屏"}
+            </Button>
+            {onToggleTheater && (
+              <Button
+                className="hidden lg:inline-flex"
+                onClick={onToggleTheater}
+                size="xs"
+                variant={theaterMode ? "default" : "secondary"}
+              >
+                <TheaterIcon />
+                {theaterMode ? "退出剧场模式" : "剧场模式"}
+              </Button>
+            )}
+            {pipSupported && (
+              <Button onClick={onTogglePip} size="xs" variant="secondary">
+                <PictureInPictureIcon />
+                画中画
+              </Button>
+            )}
+            {vibration && (
+              <Button
+                onClick={onToggleVibration}
+                size="xs"
+                variant={vibration.enabled ? "default" : "secondary"}
+              >
+                <VibrationIcon />
+                {vibrationLabel(vibration.status, vibration.enabled)}
+              </Button>
+            )}
+          </div>
           <div className="flex flex-col gap-2">
-            <span className="text-muted-foreground text-sm">屏蔽关键词</span>
-            <Input
-              onChange={(event) => {
-                setKeywordText(event.target.value);
-                onChange({ blockKeywords: splitKeywords(event.target.value) });
-              }}
-              placeholder="用逗号或空格分隔"
-              size="sm"
-              value={keywordText}
-            />
+            <p className="font-medium text-sm">播放速度</p>
+            <div className="flex flex-wrap gap-1.5">
+              {PLAYBACK_RATES.map((option) => (
+                <Button
+                  key={option}
+                  onClick={() => onRateChange(option)}
+                  size="xs"
+                  variant={option === playbackRate ? "default" : "secondary"}
+                >
+                  {option}x
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="font-medium text-sm">切换线路</p>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                onClick={() => cdn.onChange("auto")}
+                size="xs"
+                variant={cdn.value === "auto" ? "default" : "secondary"}
+              >
+                {cdn.value === "auto" && cdn.active ? `自动 (${cdn.active.shortLabel})` : "自动"}
+              </Button>
+              {CDN_NODES.map((node) => (
+                <Button
+                  key={node.id}
+                  onClick={() => cdn.onChange(node.id)}
+                  size="xs"
+                  variant={cdn.value === node.id ? "default" : "secondary"}
+                >
+                  {node.shortLabel}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-3 border-t border-border/60 pt-4">
+            <p className="font-medium text-sm">弹幕设置</p>
+            <DanmakuSettingsContent onChange={onDanmakuSettingsChange} settings={danmakuSettings} />
           </div>
         </div>
       </PopoverPopup>
@@ -522,7 +671,7 @@ export function PlayerControls({
   const show = !playing || loading || !!error || hovering || overlayOpen || !idle;
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end" ref={rootRef}>
+    <div className="pointer-events-none absolute inset-0 z-10 flex @container flex-col justify-end" ref={rootRef}>
       {loading && !error && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <Spinner className="size-12" variant="contained" />
@@ -560,7 +709,7 @@ export function PlayerControls({
 
       <div
         className={cn(
-          "relative px-4 pt-10 pb-3 transition-opacity duration-200",
+          "relative px-2.5 pt-8 pb-2 transition-opacity duration-200 @[520px]:px-3 @[520px]:pt-10 @[520px]:pb-3 @[640px]:px-4",
           show ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
       >
@@ -568,7 +717,7 @@ export function PlayerControls({
         <SeekBar buffered={buffered} currentTime={currentTime} duration={duration} heat={vibration?.heat ?? []} onSeek={onSeek} />
 
         <div
-          className="mt-2 flex items-center gap-1"
+          className="mt-1.5 flex min-w-0 items-center gap-0.5 @[520px]:mt-2 @[640px]:gap-1"
           onMouseEnter={() => setHovering(true)}
           onMouseLeave={() => setHovering(false)}
         >
@@ -576,10 +725,10 @@ export function PlayerControls({
             {playing ? <PauseIcon /> : <PlayIcon />}
           </ControlButton>
           <VolumeControl muted={muted} onChange={onVolumeChange} onToggleMute={onToggleMute} volume={volume} />
-          <span className="ms-2 text-white text-xs tabular-nums">
+          <span className="ms-1 shrink-0 whitespace-nowrap text-[11px] text-white tabular-nums @[520px]:ms-1.5 @[520px]:text-xs @[640px]:ms-2">
             {formatDuration(currentTime)} / {formatDuration(duration)}
           </span>
-          <div className="ms-auto flex items-center gap-1">
+          <div className="ms-auto flex shrink-0 items-center gap-0.5 @[640px]:gap-1">
             <ControlButton
               active={danmakuEnabled}
               label={danmakuEnabled ? "关闭弹幕" : "开启弹幕"}
@@ -587,39 +736,62 @@ export function PlayerControls({
             >
               {danmakuEnabled ? <SubtitlesIcon /> : <SubtitlesOffIcon />}
             </ControlButton>
-            <DanmakuSettingsPopover
-              onChange={onDanmakuSettingsChange}
-              onOpenChange={setOverlayOpen}
-              settings={danmakuSettings}
-            />
-            {vibration && (
+            <div className="hidden @[520px]:contents">
+              <DanmakuSettingsPopover
+                onChange={onDanmakuSettingsChange}
+                onOpenChange={setOverlayOpen}
+                settings={danmakuSettings}
+              />
+              {vibration && (
+                <ControlButton
+                  active={vibration.enabled}
+                  label={vibrationLabel(vibration.status, vibration.enabled)}
+                  onClick={onToggleVibration}
+                >
+                  <VibrationIcon />
+                </ControlButton>
+              )}
+              <PlaybackRateMenu onChange={onRateChange} onOpenChange={setOverlayOpen} rate={playbackRate} />
+              <CdnMenu cdn={cdn} onOpenChange={setOverlayOpen} />
+              {pipSupported && (
+                <ControlButton label="画中画" onClick={onTogglePip}>
+                  <PictureInPictureIcon />
+                </ControlButton>
+              )}
+              {onToggleTheater && (
+                <ControlButton
+                  active={theaterMode}
+                  className="hidden lg:inline-flex"
+                  label={theaterMode ? "退出剧场模式" : "剧场模式"}
+                  onClick={onToggleTheater}
+                >
+                  <TheaterIcon />
+                </ControlButton>
+              )}
               <ControlButton
-                active={vibration.enabled}
-                label={vibrationLabel(vibration.status, vibration.enabled)}
-                onClick={onToggleVibration}
+                active={webFullscreen}
+                label={webFullscreen ? "退出网页全屏 (W)" : "网页全屏 (W)"}
+                onClick={onToggleWebFullscreen}
               >
-                <VibrationIcon />
+                {webFullscreen ? <WebFullscreenExitIcon /> : <WebFullscreenIcon />}
               </ControlButton>
-            )}
-            <PlaybackRateMenu onChange={onRateChange} onOpenChange={setOverlayOpen} rate={playbackRate} />
-            <CdnMenu cdn={cdn} onOpenChange={setOverlayOpen} />
-            {pipSupported && (
-              <ControlButton label="画中画" onClick={onTogglePip}>
-                <PictureInPictureIcon />
-              </ControlButton>
-            )}
-            {onToggleTheater && (
-              <ControlButton active={theaterMode} label={theaterMode ? "退出剧场模式" : "剧场模式"} onClick={onToggleTheater}>
-                <TheaterIcon />
-              </ControlButton>
-            )}
-            <ControlButton
-              active={webFullscreen}
-              label={webFullscreen ? "退出网页全屏 (W)" : "网页全屏 (W)"}
-              onClick={onToggleWebFullscreen}
-            >
-              {webFullscreen ? <WebFullscreenExitIcon /> : <WebFullscreenIcon />}
-            </ControlButton>
+            </div>
+            <CompactControlsPopover
+              cdn={cdn}
+              danmakuSettings={danmakuSettings}
+              onDanmakuSettingsChange={onDanmakuSettingsChange}
+              onOpenChange={setOverlayOpen}
+              onRateChange={onRateChange}
+              onTogglePip={onTogglePip}
+              onToggleTheater={onToggleTheater}
+              onToggleVibration={onToggleVibration}
+              onToggleWebFullscreen={onToggleWebFullscreen}
+              pipSupported={pipSupported}
+              playbackRate={playbackRate}
+              theaterMode={theaterMode}
+              vibration={vibration}
+              webFullscreen={webFullscreen}
+            />
             <ControlButton label={fullscreen ? "退出全屏" : "全屏"} onClick={onToggleFullscreen}>
               {fullscreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
             </ControlButton>

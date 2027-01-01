@@ -26,6 +26,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { MotionProvider } from '@/integrations/motion/provider'
+import { SyncController } from '@/features/sync/sync-controller'
 import { ThemeProvider, useTheme } from '@/lib/theme'
 import { THEME_INIT_SCRIPT } from '@/lib/theme-init'
 import appCss from '@/styles.css?url'
@@ -83,6 +84,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/': '录播',
   '/overview': '概览',
   '/favorites': '收藏',
+  '/history': '观看历史',
   '/settings': '设置',
 }
 
@@ -235,6 +237,7 @@ function RootComponent() {
       <ThemeProvider>
         <MotionProvider>
           <ToastProvider>
+            <SyncController />
             <AppShell />
           </ToastProvider>
         </MotionProvider>

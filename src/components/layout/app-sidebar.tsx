@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import {
   ArchiveIcon,
   FavoritesIcon,
+  HistoryIcon,
   OverviewIcon,
   SettingsIcon,
 } from '@/components/icons'
@@ -24,7 +25,7 @@ import {
 
 interface NavItem {
   label: string
-  to: '/' | '/overview' | '/favorites' | '/settings'
+  to: '/' | '/overview' | '/favorites' | '/history' | '/settings'
   icon: ComponentType<StatefulIconProps>
   isActive: (pathname: string) => boolean
 }
@@ -47,6 +48,12 @@ const MAIN_ITEMS: NavItem[] = [
     to: '/favorites',
     icon: FavoritesIcon,
     isActive: (pathname) => pathname.startsWith('/favorites'),
+  },
+  {
+    label: '观看历史',
+    to: '/history',
+    icon: HistoryIcon,
+    isActive: (pathname) => pathname.startsWith('/history'),
   },
 ]
 

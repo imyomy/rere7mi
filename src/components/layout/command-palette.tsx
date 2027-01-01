@@ -5,6 +5,7 @@ import type { ComponentType, KeyboardEvent, SVGProps } from 'react'
 import {
   ArchiveIcon,
   FavoritesIcon,
+  HistoryIcon,
   OverviewIcon,
   SettingsIcon,
   ThemeToggleIcon,
@@ -155,6 +156,14 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             keywords: 'favorites bookmark star 收藏 喜欢',
             icon: FavoritesIcon,
             onSelect: () => void router.navigate({ to: '/favorites' }),
+          },
+          {
+            kind: 'command',
+            id: 'nav-history',
+            label: '观看历史',
+            keywords: 'history watch progress 观看历史 历史 进度 记录',
+            icon: HistoryIcon,
+            onSelect: () => void router.navigate({ to: '/history' }),
           },
           {
             kind: 'command',

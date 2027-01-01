@@ -12,5 +12,5 @@ dist
 !.dev.vars.example
 .env*
 !.env.example
-.cloudflare/
-.playwright-cli/
+.cloudflare
+.playwright-cli

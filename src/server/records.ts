@@ -140,14 +140,15 @@ export function queryRecordDetail(index: ArchiveIndex, record: string): RecordDe
   const sessionIndex = index.sessionIndexMap.get(session.key)
   if (sessionIndex === undefined) return null
   const neighbor = (list: LiveSession[], i: number) => (list[i] ? toSessionSummary(list[i]) : null)
+  // index.sessions 按时间降序：索引越大时间越早
   return {
     record: found,
     session,
     partIndex,
     prevPart: session.parts[partIndex - 1] ?? null,
     nextPart: session.parts[partIndex + 1] ?? null,
-    prevSession: neighbor(index.sessions, sessionIndex - 1),
-    nextSession: neighbor(index.sessions, sessionIndex + 1),
+    prevSession: neighbor(index.sessions, sessionIndex + 1),
+    nextSession: neighbor(index.sessions, sessionIndex - 1),
   }
 }
 

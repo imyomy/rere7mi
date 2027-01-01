@@ -8,7 +8,7 @@ import { SidebarTrigger } from '@/components/ui/sidebar'
 
 export interface TopBarParent {
   label: string
-  to: '/' | '/overview' | '/favorites' | '/settings'
+  to: '/' | '/overview' | '/favorites' | '/history' | '/settings'
 }
 
 interface TopBarProps {

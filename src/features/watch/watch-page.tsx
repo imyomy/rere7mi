@@ -38,6 +38,8 @@ import { DanmakuPanel } from "@/features/player/danmaku-panel";
 import { VideoPlayer, type DanmakuState } from "@/features/player/video-player";
 import { formatBytes, formatCount, formatDate, formatDuration, formatTime } from "@/lib/format";
 import { useFavorites, usePreferences, useWatchHistory } from "@/lib/storage";
+import type { WatchHistoryItem } from "@/lib/storage";
+import { SYNC_FLUSH_EVENT, SYNC_PULLED_EVENT } from "@/lib/sync-config";
 import { getVideoUrls, type RecordDetailResult } from "@/lib/upstream";
 import { cn } from "@/lib/utils";
 
@@ -155,6 +157,8 @@ function WatchPageContent({
   const initialTime = explicitStartTime ?? savedResumeTime;
 
   const latestProgressRef = useRef<{ timeSec: number; durationSec: number } | null>(null);
+  const currentTimeRef = useRef(0);
+  const lastSyncPromptRef = useRef<number | null>(null);
   const lastSavedAtRef = useRef(0);
   const recordProgressRef = useRef(recordProgress);
   const metaRef = useRef({ record, session });
@@ -163,9 +167,9 @@ function WatchPageContent({
     metaRef.current = { record, session };
   });
 
-  const saveProgress = useCallback((timeSec: number, durationSec: number) => {
+  const saveProgress = useCallback((timeSec: number, durationSec: number): boolean => {
     if (!Number.isFinite(timeSec) || !Number.isFinite(durationSec) || timeSec <= 0 || durationSec <= 0) {
-      return;
+      return false;
     }
     const { record: currentRecord, session: currentSession } = metaRef.current;
     hasRecordedRef.current = true;
@@ -180,20 +184,29 @@ function WatchPageContent({
       positionSec: timeSec,
       durationSec,
     });
+    return true;
   }, []);
+
+  // 暂停、播完或离开页面时立即保存并推送进度，让另一台设备能接着看。
+  const flushProgress = useCallback(() => {
+    const latest = latestProgressRef.current;
+    if (latest && saveProgress(latest.timeSec, latest.durationSec)) {
+      window.dispatchEvent(new Event(SYNC_FLUSH_EVENT));
+    }
+  }, [saveProgress]);
 
   // 离开页面或切换分段前刷新最后一次有效进度。
   useEffect(() => {
     return () => {
-      const latest = latestProgressRef.current;
-      if (latest) saveProgress(latest.timeSec, latest.durationSec);
+      flushProgress();
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
-  }, [saveProgress]);
+  }, [flushProgress]);
 
   const handleProgress = useCallback(
     (timeSec: number, durationSec: number) => {
       setCurrentTime(timeSec);
+      currentTimeRef.current = timeSec;
       latestProgressRef.current = { timeSec, durationSec };
       if (Date.now() - lastSavedAtRef.current >= PROGRESS_SAVE_INTERVAL_MS) {
         saveProgress(timeSec, durationSec);
@@ -203,17 +216,37 @@ function WatchPageContent({
   );
 
   const handleEnded = useCallback(() => {
-    const latest = latestProgressRef.current;
-    if (latest) saveProgress(latest.timeSec, latest.durationSec);
+    flushProgress();
     if (preferences.autoPlayNextPart && nextPart) {
       toastManager.add({ title: "即将连播下一分段", type: "info" });
       void navigate({ to: "/watch", search: { record: nextPart.relativePath } });
     }
-  }, [navigate, nextPart, preferences.autoPlayNextPart, saveProgress]);
+  }, [navigate, nextPart, preferences.autoPlayNextPart, flushProgress]);
 
   const handleSeek = useCallback((timeSec: number) => {
     seekRef.current?.(timeSec);
   }, []);
+
+  // 其他设备同步来本条录播的有效进度时，提示是否跳转过去。
+  useEffect(() => {
+    const onPulled = (event: Event) => {
+      const remote = (event as CustomEvent<{ history: WatchHistoryItem[] }>).detail.history.find(
+        (item) => item.relativePath === record.relativePath,
+      );
+      if (!remote || remote.positionSec <= 5) return;
+      if (remote.durationSec > 0 && remote.positionSec >= remote.durationSec - 10) return;
+      if (Math.abs(remote.positionSec - currentTimeRef.current) <= 10) return;
+      if (lastSyncPromptRef.current === remote.positionSec) return;
+      lastSyncPromptRef.current = remote.positionSec;
+      toastManager.add({
+        title: `同步到其他设备的进度 ${formatDuration(remote.positionSec)}`,
+        type: "info",
+        actionProps: { children: "跳转", onClick: () => handleSeek(remote.positionSec) },
+      });
+    };
+    window.addEventListener(SYNC_PULLED_EVENT, onPulled);
+    return () => window.removeEventListener(SYNC_PULLED_EVENT, onPulled);
+  }, [record.relativePath, handleSeek]);
 
   const handleCopyTimestampLink = useCallback(async () => {
     const sec = Math.max(0, Math.floor(currentTime));
@@ -260,6 +293,7 @@ function WatchPageContent({
           initialTime={initialTime}
           onDanmakuStateChange={setDanmakuState}
           onEnded={handleEnded}
+          onPause={flushProgress}
           onProgress={handleProgress}
           onToggleTheater={onToggleTheater}
           onVibrationInfoChange={setVibrationInfo}

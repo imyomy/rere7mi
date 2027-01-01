@@ -34,6 +34,8 @@ export interface VideoPlayerProps {
   className?: string;
   onProgress?: (timeSec: number, durationSec: number) => void;
   onEnded?: () => void;
+  /** 视频暂停时触发，用于立即保存进度并触发同步。 */
+  onPause?: () => void;
   onDanmakuStateChange?: (state: DanmakuState) => void;
   onVibrationInfoChange?: (info: { hasEvents: boolean; eventCount: number }) => void;
   theaterMode?: boolean;
@@ -76,6 +78,7 @@ export function VideoPlayer({
   className,
   onProgress,
   onEnded,
+  onPause,
   onDanmakuStateChange,
   onVibrationInfoChange,
   theaterMode = false,
@@ -128,13 +131,13 @@ export function VideoPlayer({
     [vibrationEvents, duration],
   );
 
-  const callbacksRef = useRef({ onProgress, onEnded, onDanmakuStateChange, onVibrationInfoChange });
+  const callbacksRef = useRef({ onProgress, onEnded, onPause, onDanmakuStateChange, onVibrationInfoChange });
   const initialTimeRef = useRef(initialTime);
   /** 切换线路、手动重试或缓冲停滞自愈时保留的断点。 */
   const resumeTargetRef = useRef<{ timeSec: number; play: boolean } | null>(null);
   const stallAttemptsRef = useRef(0);
   useEffect(() => {
-    callbacksRef.current = { onProgress, onEnded, onDanmakuStateChange, onVibrationInfoChange };
+    callbacksRef.current = { onProgress, onEnded, onPause, onDanmakuStateChange, onVibrationInfoChange };
     initialTimeRef.current = initialTime;
   });
 
@@ -161,7 +164,10 @@ export function VideoPlayer({
   useEffect(() => {
     if (!videoEl) return;
     const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
+    const onPause = () => {
+      setPlaying(false);
+      callbacksRef.current.onPause?.();
+    };
     const onEnded = () => {
       setPlaying(false);
       callbacksRef.current.onEnded?.();

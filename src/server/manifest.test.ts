@@ -336,12 +336,22 @@ describe('queryRecordDetail', () => {
     expect(detail.prevPart?.relativePath).toBe(first)
     expect(detail.nextPart).toBeNull()
     expect(detail.prevSession).toEqual({
-      key: '20250101_七海Nana7mi_新年',
-      title: '新年',
-      date: '20250101',
-      primaryRecordPath: '20250101_七海Nana7mi_新年/20250101_七海Nana7mi_新年_000001.mp4',
+      key: '20231230_七海Nana7mi_权力的游戏前传！',
+      title: '权力的游戏前传！',
+      date: '20231230',
+      primaryRecordPath: '20231230_七海Nana7mi_权力的游戏前传！/20231230_七海Nana7mi_权力的游戏前传！_025639.flv',
     })
-    expect(detail.nextSession?.key).toBe('20231230_七海Nana7mi_权力的游戏前传！')
+    expect(detail.nextSession?.key).toBe('20250101_七海Nana7mi_新年')
+  })
+
+  test('最新与最早场次的相邻场次边界', () => {
+    const latest = queryRecordDetail(index, '20250101_七海Nana7mi_新年/20250101_七海Nana7mi_新年_000001.mp4')!
+    expect(latest.nextSession).toBeNull()
+    expect(latest.prevSession?.key).toBe(SESSION_A)
+
+    const earliest = queryRecordDetail(index, '20220115_七海Nana7mi_直播1/20220115_七海Nana7mi_直播1_200000.flv')!
+    expect(earliest.prevSession).toBeNull()
+    expect(earliest.nextSession?.key).toBe('20220215_七海Nana7mi_直播2')
   })
 
   test('接受 URL 编码后的 record 参数', () => {

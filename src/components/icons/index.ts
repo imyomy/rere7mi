@@ -7,6 +7,7 @@ export { Logo } from './logo'
 export {
   ArchiveIcon,
   FavoritesIcon,
+  HistoryIcon,
   OverviewIcon,
   SettingsIcon,
 } from './navigation'

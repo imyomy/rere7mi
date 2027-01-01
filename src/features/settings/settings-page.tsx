@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ChangeEvent, ReactNode } from 'react'
 import BlockIcon from '~icons/material-symbols/block'
+import CloudDownloadIcon from '~icons/material-symbols/cloud-download-outline-rounded'
+import CloudUploadIcon from '~icons/material-symbols/cloud-upload-outline-rounded'
 import ContrastIcon from '~icons/material-symbols/contrast'
 import MonitorIcon from '~icons/material-symbols/desktop-windows-outline-rounded'
 import AreaIcon from '~icons/material-symbols/aspect-ratio-rounded'
@@ -70,6 +72,10 @@ import { useTheme } from '@/lib/theme'
 import type { ThemeMode } from '@/lib/theme'
 import { CDN_NODES } from '@/lib/upstream'
 import type { CdnId, CdnNode } from '@/lib/upstream'
+import { SyncSection } from '@/features/settings/sync-section'
+
+// 备份编解码与同步引擎共用一套合并逻辑，按需加载。
+const loadEngine = () => import('@/lib/sync-engine')
 
 type ContrastValue = '0' | '0.5' | '1'
 type DanmakuAreaValue = '0.25' | '0.5' | '0.75' | '1'
@@ -683,15 +689,84 @@ function LocalDataSection() {
   const { history, clearHistory } = useWatchHistory()
   const { favorites, clearFavorites } = useFavorites()
   const resetPreferences = usePreferences().resetPreferences
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [importText, setImportText] = useState<string | null>(null)
 
   const handleReset = () => {
     resetPreferences()
     toastManager.add({ title: '已重置播放与弹幕偏好', type: 'success' })
   }
 
+  const handleExport = async () => {
+    const { exportBackupJson } = await loadEngine()
+    const now = new Date()
+    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
+    const url = URL.createObjectURL(new Blob([exportBackupJson()], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `rere7mi-backup-${stamp}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    // 清空选值，同一文件可重复选择。
+    event.target.value = ''
+    if (file) setImportText(await file.text())
+  }
+
+  const handleImport = async (mode: 'merge' | 'replace') => {
+    const text = importText
+    setImportText(null)
+    if (text === null) return
+    try {
+      const { favoritesCount, historyCount } = (await loadEngine()).importBackupJson(text, mode)
+      toastManager.add({
+        title: `已导入 ${favoritesCount} 条收藏、${historyCount} 条观看记录`,
+        type: 'success',
+      })
+    } catch (error) {
+      toastManager.add({
+        title: '导入失败',
+        description: error instanceof SyntaxError ? '备份文件不是有效的 JSON 文件' : error instanceof Error ? error.message : undefined,
+        type: 'error',
+      })
+    }
+  }
+
   return (
-    <PageSection description="收藏、观看记录和偏好只保存在这台浏览器里" title="本地数据">
+    <PageSection description="管理本机浏览器中的收藏、观看记录和备份文件" title="本地数据">
       <SegmentedList>
+        <SegmentedListItem
+          description="导出为 JSON 文件，可用于换浏览器或手动备份"
+          icon={<CloudDownloadIcon />}
+          title="导出本地备份"
+          trailing={
+            <Button onClick={handleExport} size="sm" type="button" variant="secondary">
+              导出
+            </Button>
+          }
+        />
+        <SegmentedListItem
+          description="从备份文件恢复收藏、观看记录与偏好"
+          icon={<CloudUploadIcon />}
+          title="导入本地备份"
+          trailing={
+            <>
+              <input
+                accept="application/json,.json"
+                className="hidden"
+                onChange={handleFileChange}
+                ref={fileRef}
+                type="file"
+              />
+              <Button onClick={() => fileRef.current?.click()} size="sm" type="button" variant="secondary">
+                导入
+              </Button>
+            </>
+          }
+        />
         <SegmentedListItem
           description={`共 ${history.length} 条记录`}
           title="清除观看历史"
@@ -728,6 +803,23 @@ function LocalDataSection() {
           }
         />
       </SegmentedList>
+
+      <Dialog onOpenChange={(open) => !open && setImportText(null)} open={importText !== null}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>导入本地备份</DialogTitle>
+            <DialogDescription>选择导入方式，收藏、观看记录与偏好都会一并恢复。</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="sm:flex-wrap">
+            <Button onClick={() => void handleImport('replace')} type="button" variant="outline">
+              替换本机数据
+            </Button>
+            <Button onClick={() => void handleImport('merge')} type="button">
+              与现有数据合并（推荐）
+            </Button>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
     </PageSection>
   )
 }
@@ -738,6 +830,7 @@ export function SettingsPage({ probePath }: { probePath: string | null }) {
       <AppearanceSection />
       <PlaybackSection probePath={probePath} />
       <DanmakuSection />
+      <SyncSection />
       <LocalDataSection />
     </div>
   )

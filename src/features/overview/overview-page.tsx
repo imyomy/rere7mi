@@ -67,7 +67,7 @@ function ContinueWatching() {
         })}
         <SegmentedListActionItem
           description={`共 ${history.length} 条观看记录`}
-          render={<Link to="/favorites" />}
+          render={<Link to="/history" />}
           title="全部记录"
         />
       </SegmentedList>

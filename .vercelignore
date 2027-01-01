@@ -1,0 +1,8 @@
+.cloudflare
+.output
+.tanstack
+.wrangler
+.nitro
+.playwright-cli
+.env.local
+.dev.vars*
