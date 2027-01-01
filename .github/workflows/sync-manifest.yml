@@ -1,0 +1,51 @@
+name: Sync Manifest
+
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-manifest
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Fetch previous upstream ETag
+        id: prev
+        run: |
+          meta=$(curl -sfL --max-time 15 "https://raw.githubusercontent.com/${{ github.repository }}/data/archive.meta.json" || true)
+          etag=$(printf '%s' "$meta" | bun -e '
+            const txt = await new Response(Bun.stdin.stream()).text();
+            try { console.log(JSON.parse(txt).etag || ""); } catch { console.log(""); }
+          ')
+          echo "etag=$etag" >> "$GITHUB_OUTPUT"
+
+      - name: Build compact archive index
+        env:
+          OUT_DIR: .manifest-out
+          PREV_ETAG: ${{ steps.prev.outputs.etag }}
+        run: bun run scripts/build-manifest.ts
+
+      - name: Publish to orphan data branch
+        if: ${{ hashFiles('.manifest-out/archive.json') != '' }}
+        run: |
+          cd .manifest-out
+          git init --object-format=sha1 -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add archive.json archive.meta.json
+          git commit -m "chore(data): update archive index"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin data

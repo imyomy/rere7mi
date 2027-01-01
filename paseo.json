@@ -1,0 +1,8 @@
+{
+  "scripts": {
+    "web": { "type": "service", "command": "bun run dev -- --port $PASEO_PORT" },
+    "typecheck": { "command": "bun run typecheck" },
+    "test": { "command": "bun run test" },
+    "build": { "command": "bun run build" }
+  }
+}

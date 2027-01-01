@@ -1,0 +1,16 @@
+node_modules
+dist
+.tanstack
+.wrangler
+.nitro
+.output
+.vercel
+*.local
+.DS_Store
+
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cloudflare/
+.playwright-cli/

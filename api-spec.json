@@ -1,0 +1,128 @@
+{
+  "name": "nana7mi.live Upstream API Specification",
+  "site": "https://nana7mi.live",
+  "storageOrigin": "https://storage.nana7mi.live",
+  "cdnOrigins": [
+    {
+      "id": "cdn3",
+      "label": "线路 1 (CDN3 · Cloudflare)",
+      "url": "https://cdn3.nana7mi.live",
+      "priority": 1,
+      "notes": "Verified healthy HTTP/2 Cloudflare-proxied endpoint with CORS * and Accept-Ranges: bytes"
+    },
+    {
+      "id": "cdn",
+      "label": "线路 2 (CDN1)",
+      "url": "https://cdn.nana7mi.live",
+      "priority": 2,
+      "notes": "Legacy primary fallback; may fail SSL hostname check in some environments"
+    },
+    {
+      "id": "cdn2",
+      "label": "线路 3 (CDN2)",
+      "url": "https://cdn2.nana7mi.live",
+      "priority": 3,
+      "notes": "Secondary fallback node"
+    }
+  ],
+  "pathEncoding": "Split relative_path by '/', apply encodeURIComponent to each segment, and rejoin with '/'",
+  "endpoints": {
+    "manifest": {
+      "method": "GET",
+      "url": "https://storage.nana7mi.live/manifest",
+      "contentType": "application/json",
+      "response": {
+        "generated_at": "string — ISO timestamp of when the manifest was generated",
+        "total_files": "number — total entries in files",
+        "files": "RawManifestFile[]"
+      },
+      "rawManifestFile": {
+        "relative_path": "string — path of the file relative to the storage root, used to build CDN URLs",
+        "filename": "string — file name",
+        "date": "string — recording date, format YYYYMMDD",
+        "time": "string — recording start time, format HHMMSS",
+        "title": "string — stream title",
+        "file_size": "number — file size in bytes"
+      },
+      "dataHygiene": {
+        "filterHidden": "Drop entries where relative_path starts with '.' (e.g. `.deleted/.video_transcode_tmp/*.partial.mp4`).",
+        "filterPlaceholderDate": "Drop entries where date === '00000000'.",
+        "groupMultiPart": "A single stream can be split into several files. Two folder patterns exist: (1) dedicated per-session folders named `<YYYYMMDD>_七海Nana7mi_<title>/...` (parent folder starts with an 8-digit date) — group all files by the folder name; (2) catch-all folders such as `21452505-七海Nana7mi/` and `YouTube/`, plus root-level files — group by `<folder>/<date>_<title>` (root-level: `<date>_<title>`), so multi-part recordings from the same day and title stay together while distinct streams split into separate sessions."
+      }
+    },
+    "video": {
+      "method": "GET",
+      "url": "{cdnOrigin}/{encodedRelativePath}",
+      "contentType": "video/x-flv (majority of recordings) or video/mp4",
+      "supportsRange": true,
+      "cors": "*"
+    },
+    "danmaku": {
+      "method": "GET",
+      "url": "{cdnOrigin}/{encodedPathWithoutExt}.xml",
+      "contentType": "text/xml",
+      "cors": "*",
+      "notes": "BililiveRecorder (`mikufans录播姬`) XML. Can exceed 10MB.",
+      "format": {
+        "BililiveRecorderRecordInfo": {
+          "attributes": {
+            "roomid": "string — live room id",
+            "shortid": "string — short live room id",
+            "name": "string — streamer name",
+            "title": "string — stream title",
+            "areanameparent": "string — parent area name",
+            "areanamechild": "string — child area name",
+            "start_time": "string — recording start time"
+          }
+        },
+        "d": {
+          "description": "Danmaku comment; the element text is the comment content.",
+          "p": "Comma-separated fields: time_sec,mode,fontSize,colorDecimal,timestamp,pool,userHash,id",
+          "mode": {
+            "1": "scroll",
+            "4": "bottom",
+            "5": "top"
+          }
+        },
+        "sc": "SuperChat (paid highlighted comment)",
+        "gift": "Gift record",
+        "guard": "Guard purchase record"
+      }
+    },
+    "vibrationMeta": {
+      "method": "GET",
+      "url": "https://storage.nana7mi.live/{encodedPathWithoutExt}.meta",
+      "contentType": "application/json",
+      "notFound": "HTTP 404 when no vibration track exists for the recording",
+      "cors": "Does not send Access-Control-Allow-Origin for non-nana7mi.live origins; proxy via BFF server function fetchVibrationMeta (validated against manifest to prevent SSRF) so localhost and custom domains are not blocked by CORS.",
+      "response": {
+        "version": "number",
+        "extracted_at": "string",
+        "complete": "boolean",
+        "source": {
+          "relative_path": "string",
+          "filename": "string",
+          "size": "number",
+          "mtime": "number — Unix timestamp in seconds"
+        },
+        "events": [
+          {
+            "start_ms": "number",
+            "end_ms": "number",
+            "l": "number — left gamepad motor magnitude, 0..65535",
+            "r": "number — right gamepad motor magnitude, 0..65535"
+          }
+        ]
+      }
+    }
+  },
+  "legacyUrlParams": {
+    "record": "URL-encoded relative_path for direct video view",
+    "search": "keyword",
+    "startDate": "YYYY-MM-DD",
+    "endDate": "YYYY-MM-DD",
+    "sortBy": "date | title | size",
+    "sortOrder": "asc | desc",
+    "page": "1-based page number"
+  }
+}
