@@ -13,7 +13,7 @@ export function patchMpegts(source = readFileSync(resolve('mpegts.js'), 'utf8'))
     source = source.replace(anchor, () => replacement)
   }
 
-  // Same-file FLV seeks skip the discontinuity signal. Keep normal AAC gap filling.
+  // Reset immediately on seek, before the asynchronous IO onSeeked callback.
   replace('seek=function(e){this._audioStashedLastSample=null',
           'seek=function(e){this.insertDiscontinuity();this._audioStashedLastSample=null')
 
@@ -37,9 +37,10 @@ export function patchMpegts(source = readFileSync(resolve('mpegts.js'), 'utf8'))
 
   // Main-thread player. Reuse LoadingController's timeupdate listener (removed
   // on destroy), and keep lazy loading suspended until both tracks have drained.
-  replace(',this._loading_controller.suspendTransmuxer()},e.prototype._onMSEError',
-          `;const loading = this._loading_controller
+  replace('l.default.v(this.TAG,"MSE SourceBuffer is full, suspend transmuxing task"),this._loading_controller.suspendTransmuxer()},e.prototype._onMSEError',
+          `const loading = this._loading_controller
            if (!loading._quotaMse) {
+             l.default.v(this.TAG, "MSE SourceBuffer is full, suspend transmuxing task")
              loading._quotaMse = this._mse_controller
              const config = loading._config
              const ahead = loading._bufferedAhead()
@@ -55,6 +56,12 @@ export function patchMpegts(source = readFileSync(resolve('mpegts.js'), 'utf8'))
            }
            loading._recoverQuota()
          },e.prototype._onMSEError`)
+  // IO.seek starts a new request itself. Discard the old quota wait without
+  // resuming the superseded request.
+  replace('this._mse_controller.flush(),this._transmuxer.seek(e)',
+          `this._loading_controller._clearQuota()
+           this._mse_controller.flush()
+           this._transmuxer.seek(e)`)
   replace('_onMediaTimeUpdate=function(e){this._paused&&this._resumeTransmuxerIfNeeded()',
           `_onMediaTimeUpdate=function(e){
             if (this._quotaMse) return this._recoverQuota()
@@ -77,8 +84,8 @@ export function patchMpegts(source = readFileSync(resolve('mpegts.js'), 'utf8'))
               if (!this._quotaRemoving) {
                 // A failed retry must wait for playback to advance, even if
                 // remove() freed nothing (e.g. rounding at a frame boundary).
-                if (Math.abs(now - this._quotaTime) < 1) return
                 const firstFailure = this._quotaTime === undefined
+                if (!firstFailure && Math.abs(now - this._quotaTime) < 1) return
                 this._quotaTime = now
                 const cutoff = now - 5
                 for (const [type, sb] of Object.entries(mse._sourceBuffers)) {
@@ -100,10 +107,13 @@ export function patchMpegts(source = readFileSync(resolve('mpegts.js'), 'utf8'))
               return
             }
             if (mse._hasPendingSegments() || this._bufferedAhead() > this._config.lazyLoadRecoverDuration) return
+            this._clearQuota()
+            this.resumeTransmuxer()
+          },e.prototype._clearQuota=function(){
+            this._paused = false
             this._quotaMse = this._quotaTime = undefined
             this._quotaRemoving = false
             this._media_element.removeEventListener('timeupdate', this.e.onMediaTimeUpdate)
-            this.resumeTransmuxer()
           },e.prototype.resumeTransmuxer=function(){
             if (this._quotaMse) return this._recoverQuota()
             this._paused=!1`)

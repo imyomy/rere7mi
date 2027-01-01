@@ -50,7 +50,7 @@ function setup(now: number) {
     mse._onSourceBufferUpdateEnd()
   }
   const append = (id: number) => mse.appendMediaSegment({ type: 'video', data: Uint8Array.of(id) })
-  return { append, tick, done, calls, config, sb, loading, mse }
+  return { append, tick, done, calls, config, sb, loading, mse, engine }
 }
 
 test('quota removes only old data, drains FIFO on updateend and waits for low water', () => {
@@ -110,4 +110,22 @@ test('AAC resets on seek, rebases extreme drift after seek and fills small gaps'
   expect(segment.info.beginDts).toBe(900000)
   sample(900100)
   expect(segment.sampleCount).toBe(5)
+})
+
+test('unbuffered seek discards the blocked queue without resuming the old request', () => {
+  const { append, tick, calls, engine, mse, loading, sb } = setup(0)
+  append(1)
+  Object.assign(sb, { abort() {} })
+  engine._transmuxer = { seek: (ms: number) => calls.push('seek ' + ms) }
+  engine._onRequiredUnbufferedSeek(900000)
+  tick(900)
+  expect(calls).toEqual(['append 1', 'pause', 'remove 0-18', 'seek 900000'])
+  expect(mse._hasPendingSegments()).toBe(false)
+  expect(loading._paused).toBe(false)
+})
+
+test('dist patch rejects missing and duplicate anchors', () => {
+  const anchor = 'seek=function(e){this._audioStashedLastSample=null'
+  expect(() => patchMpegts('')).toThrow('Expected one')
+  expect(() => patchMpegts(anchor + anchor)).toThrow('Expected one')
 })
